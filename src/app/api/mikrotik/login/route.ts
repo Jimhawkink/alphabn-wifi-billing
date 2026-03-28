@@ -33,6 +33,27 @@ export async function POST(request: NextRequest) {
                 );
             }
 
+            // If voucher is active, check if it has expired
+            if (voucher.status === 'active' && voucher.expires_at) {
+                const expiresAt = new Date(voucher.expires_at).getTime();
+                if (Date.now() > expiresAt) {
+                    // Auto-expire this voucher and its session
+                    try {
+                        const { supabase } = await import('@/lib/supabase');
+                        await supabase.from('wifi_vouchers').update({ status: 'expired' }).eq('id', voucher.id);
+                        await supabase.from('wifi_sessions').update({ status: 'expired', ended_at: new Date().toISOString() })
+                            .eq('voucher_id', voucher.id).eq('status', 'active');
+                        // Remove from MikroTik
+                        try { await (await import('@/lib/mikrotik')).removeHotspotUser(voucher.username); } catch { /* ok */ }
+                    } catch { /* best effort */ }
+
+                    return NextResponse.json(
+                        { success: false, message: 'Your internet package has expired. Please buy a new package to continue browsing.' },
+                        { status: 403 }
+                    );
+                }
+            }
+
             // If voucher is unused, activate it
             if (voucher.status === 'unused') {
                 await activateVoucher(voucher.id, voucher.duration_hours);

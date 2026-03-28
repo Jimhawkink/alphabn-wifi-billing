@@ -5,7 +5,7 @@ import { useRouter, usePathname } from 'next/navigation';
 import Link from 'next/link';
 import {
     FiWifi, FiGrid, FiPackage, FiDollarSign, FiUsers,
-    FiTag, FiSettings, FiLogOut, FiMenu, FiX
+    FiTag, FiSettings, FiLogOut, FiMenu, FiX, FiActivity, FiBarChart2
 } from 'react-icons/fi';
 
 interface AdminUser {
@@ -39,6 +39,8 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
         { href: '/admin/packages', icon: FiPackage, label: 'Packages' },
         { href: '/admin/transactions', icon: FiDollarSign, label: 'Transactions' },
         { href: '/admin/sessions', icon: FiUsers, label: 'Active Sessions' },
+        { href: '/admin/traffic', icon: FiActivity, label: 'Traffic' },
+        { href: '/admin/reports', icon: FiBarChart2, label: 'Reports' },
         { href: '/admin/vouchers', icon: FiTag, label: 'Vouchers' },
         { href: '/admin/settings', icon: FiSettings, label: 'Settings' },
     ];

@@ -153,6 +153,18 @@ export async function getWifiPayments(limit = 50, offset = 0) {
     return data as WifiPayment[];
 }
 
+export async function getWifiPaymentsByDateRange(fromDate: string, toDate: string) {
+    const { data, error } = await supabase
+        .from('wifi_payments')
+        .select('*')
+        .gte('created_at', `${fromDate}T00:00:00`)
+        .lte('created_at', `${toDate}T23:59:59`)
+        .order('created_at', { ascending: false });
+
+    if (error) throw error;
+    return data as WifiPayment[];
+}
+
 export async function searchWifiPayment(reference: string) {
     const { data, error } = await supabase
         .from('wifi_payments')
@@ -492,4 +504,60 @@ export function formatDuration(hours: number): string {
 
 export function formatPrice(amount: number): string {
     return `${amount} Bob`;
+}
+
+// ============================================
+// REPORTING & ANALYTICS
+// ============================================
+
+export async function getRevenueByDateRange(fromDate: string, toDate: string) {
+    const { data, error } = await supabase
+        .from('wifi_payments')
+        .select('amount, created_at, package_name, payment_method, status')
+        .eq('status', 'completed')
+        .gte('created_at', `${fromDate}T00:00:00`)
+        .lte('created_at', `${toDate}T23:59:59`)
+        .order('created_at', { ascending: true });
+
+    if (error) throw error;
+    return data || [];
+}
+
+export async function getAllPaymentsForReport(fromDate: string, toDate: string) {
+    const { data, error } = await supabase
+        .from('wifi_payments')
+        .select('*')
+        .gte('created_at', `${fromDate}T00:00:00`)
+        .lte('created_at', `${toDate}T23:59:59`)
+        .order('created_at', { ascending: false });
+
+    if (error) throw error;
+    return (data || []) as WifiPayment[];
+}
+
+export async function getAllSessionsForReport(fromDate: string, toDate: string) {
+    const { data, error } = await supabase
+        .from('wifi_sessions')
+        .select('*')
+        .gte('started_at', `${fromDate}T00:00:00`)
+        .lte('started_at', `${toDate}T23:59:59`)
+        .order('started_at', { ascending: false });
+
+    if (error) throw error;
+    return (data || []) as WifiSession[];
+}
+
+export async function getReportSummary(fromDate: string, toDate: string) {
+    const [payments, sessions, vouchers] = await Promise.all([
+        getAllPaymentsForReport(fromDate, toDate),
+        getAllSessionsForReport(fromDate, toDate),
+        supabase
+            .from('wifi_vouchers')
+            .select('*')
+            .gte('created_at', `${fromDate}T00:00:00`)
+            .lte('created_at', `${toDate}T23:59:59`)
+            .then(r => (r.data || []) as WifiVoucher[]),
+    ]);
+
+    return { payments, sessions, vouchers };
 }
