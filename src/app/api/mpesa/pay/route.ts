@@ -3,9 +3,17 @@ import { createWifiPayment } from '@/lib/supabase';
 
 export const dynamic = 'force-dynamic';
 
-// M-Pesa STK Push via Hotel Supabase Edge Functions (LIVE PRODUCTION)
-// The hotel's edge function already has the live M-Pesa credentials configured
-const MPESA_EDGE_URL = process.env.MPESA_EDGE_FUNCTION_URL || 'https://pxcdaivlvltmdifxietb.supabase.co/functions/v1';
+// Live M-Pesa credentials (direct Safaricom Daraja API)
+const CONSUMER_KEY = process.env.MPESA_CONSUMER_KEY!;
+const CONSUMER_SECRET = process.env.MPESA_CONSUMER_SECRET!;
+const SHORTCODE = process.env.MPESA_SHORTCODE!;
+const PASSKEY = process.env.MPESA_PASSKEY!;
+const CALLBACK_URL = process.env.MPESA_CALLBACK_URL!;
+const IS_PRODUCTION = process.env.MPESA_ENV === 'production';
+
+const BASE_URL = IS_PRODUCTION
+    ? 'https://api.safaricom.co.ke'
+    : 'https://sandbox.safaricom.co.ke';
 
 // Format phone to 254 format
 function formatPhone(phone: string): string {
@@ -16,16 +24,45 @@ function formatPhone(phone: string): string {
     return '254' + cleaned;
 }
 
+// Get OAuth token from Safaricom
+async function getAccessToken(): Promise<string> {
+    const auth = Buffer.from(`${CONSUMER_KEY}:${CONSUMER_SECRET}`).toString('base64');
+
+    const res = await fetch(`${BASE_URL}/oauth/v1/generate?grant_type=client_credentials`, {
+        method: 'GET',
+        headers: { 'Authorization': `Basic ${auth}` },
+        signal: AbortSignal.timeout(10000),
+    });
+
+    if (!res.ok) {
+        const errText = await res.text();
+        throw new Error(`OAuth failed (${res.status}): ${errText}`);
+    }
+
+    const data = await res.json();
+    return data.access_token;
+}
+
+// Generate STK Push password and timestamp
+function generatePassword(): { password: string; timestamp: string } {
+    const now = new Date();
+    const timestamp = now.getFullYear().toString() +
+        String(now.getMonth() + 1).padStart(2, '0') +
+        String(now.getDate()).padStart(2, '0') +
+        String(now.getHours()).padStart(2, '0') +
+        String(now.getMinutes()).padStart(2, '0') +
+        String(now.getSeconds()).padStart(2, '0');
+    const password = Buffer.from(`${SHORTCODE}${PASSKEY}${timestamp}`).toString('base64');
+    return { password, timestamp };
+}
+
 export async function POST(request: NextRequest) {
     try {
         const body = await request.json();
         const { phone, amount, packageId, packageName, macAddress, ipAddress } = body;
 
         if (!phone || !amount || !packageId) {
-            return NextResponse.json(
-                { success: false, message: 'Missing required fields' },
-                { status: 400 }
-            );
+            return NextResponse.json({ success: false, message: 'Missing required fields' }, { status: 400 });
         }
 
         const formattedPhone = formatPhone(phone);
@@ -47,71 +84,78 @@ export async function POST(request: NextRequest) {
             payment = { id: Date.now() };
         }
 
-        // 2. Send STK Push via Hotel Supabase Edge Function (LIVE)
-        try {
-            console.log(`[WiFi M-Pesa] Sending STK Push via Edge Function: ${formattedPhone}, KSh ${amount}`);
+        // 2. Get OAuth token
+        console.log(`[WiFi M-Pesa] Getting access token (${IS_PRODUCTION ? 'LIVE' : 'SANDBOX'})...`);
+        const accessToken = await getAccessToken();
+        console.log('[WiFi M-Pesa] Access token obtained ✓');
 
-            const stkResponse = await fetch(`${MPESA_EDGE_URL}/stkpush`, {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({
-                    phone: formattedPhone,
-                    amount: Math.ceil(amount),
-                    accountReference: `WIFI${payment.id}`,
-                    transactionDesc: `WiFi: ${packageName}`,
-                }),
-                signal: AbortSignal.timeout(15000),
-            });
+        // 3. Send STK Push
+        const { password, timestamp } = generatePassword();
 
-            const stkData = await stkResponse.json();
-            console.log('[WiFi M-Pesa] Edge Function response:', stkData);
+        const stkPayload = {
+            BusinessShortCode: SHORTCODE,
+            Password: password,
+            Timestamp: timestamp,
+            TransactionType: 'CustomerPayBillOnline',
+            Amount: Math.ceil(amount),
+            PartyA: formattedPhone,
+            PartyB: SHORTCODE,
+            PhoneNumber: formattedPhone,
+            CallBackURL: CALLBACK_URL,
+            AccountReference: `WIFI${payment.id}`,
+            TransactionDesc: `WiFi: ${packageName}`,
+        };
 
-            if (stkData.success && (stkData.checkout_request_id || stkData.CheckoutRequestID)) {
-                const checkoutId = stkData.checkout_request_id || stkData.CheckoutRequestID;
-                const merchantId = stkData.merchant_request_id || stkData.MerchantRequestID;
+        console.log(`[WiFi M-Pesa] STK Push: ${formattedPhone}, KSh ${amount}, Ref: WIFI${payment.id}`);
 
-                // Update payment record with checkout IDs
-                try {
-                    const { supabase } = await import('@/lib/supabase');
-                    await supabase
-                        .from('wifi_payments')
-                        .update({
-                            jenga_reference: merchantId,
-                            jenga_checkout_request_id: checkoutId,
-                        })
-                        .eq('id', payment.id);
-                } catch (e) {
-                    console.error('Failed to update reference:', e);
-                }
+        const stkRes = await fetch(`${BASE_URL}/mpesa/stkpush/v1/processrequest`, {
+            method: 'POST',
+            headers: {
+                'Authorization': `Bearer ${accessToken}`,
+                'Content-Type': 'application/json',
+            },
+            body: JSON.stringify(stkPayload),
+            signal: AbortSignal.timeout(15000),
+        });
 
-                return NextResponse.json({
-                    success: true,
-                    paymentId: payment.id,
-                    checkoutRequestId: checkoutId,
-                    message: 'Payment request sent to your phone. Enter your M-Pesa PIN.',
-                });
-            } else {
-                console.error('STK Push error:', stkData);
-                return NextResponse.json({
-                    success: false,
-                    message: stkData.message || stkData.error || 'Payment request failed. Please try again.',
-                    paymentId: payment.id,
-                }, { status: 400 });
+        const stkData = await stkRes.json();
+        console.log('[WiFi M-Pesa] STK Response:', JSON.stringify(stkData));
+
+        if (stkData.ResponseCode === '0' || stkData.CheckoutRequestID) {
+            // Update payment record with checkout IDs
+            try {
+                const { supabase } = await import('@/lib/supabase');
+                await supabase
+                    .from('wifi_payments')
+                    .update({
+                        jenga_reference: stkData.MerchantRequestID,
+                        jenga_checkout_request_id: stkData.CheckoutRequestID,
+                    })
+                    .eq('id', payment.id);
+            } catch (e) {
+                console.error('Failed to update reference:', e);
             }
-        } catch (mpesaError: unknown) {
-            const msg = mpesaError instanceof Error ? mpesaError.message : 'Unknown error';
-            console.error('[WiFi M-Pesa] Edge Function error:', msg);
+
+            return NextResponse.json({
+                success: true,
+                paymentId: payment.id,
+                checkoutRequestId: stkData.CheckoutRequestID,
+                message: 'Payment request sent to your phone. Enter your M-Pesa PIN.',
+            });
+        } else {
+            console.error('[WiFi M-Pesa] STK Push error:', stkData);
             return NextResponse.json({
                 success: false,
-                message: `Payment error: ${msg}`,
+                message: stkData.errorMessage || stkData.CustomerMessage || 'Payment request failed. Please try again.',
                 paymentId: payment.id,
-            }, { status: 503 });
+            }, { status: 400 });
         }
-    } catch (error) {
-        console.error('Route error:', error);
-        return NextResponse.json(
-            { success: false, message: 'Server error. Please try again.' },
-            { status: 500 }
-        );
+    } catch (error: unknown) {
+        const msg = error instanceof Error ? error.message : 'Unknown error';
+        console.error('[WiFi M-Pesa] Error:', msg);
+        return NextResponse.json({
+            success: false,
+            message: `Payment error: ${msg}`,
+        }, { status: 503 });
     }
 }
