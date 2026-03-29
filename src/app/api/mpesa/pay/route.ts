@@ -8,6 +8,7 @@ export const dynamic = 'force-dynamic';
 const CONSUMER_KEY = (process.env.MPESA_CONSUMER_KEY || '').trim();
 const CONSUMER_SECRET = (process.env.MPESA_CONSUMER_SECRET || '').trim();
 const SHORTCODE = (process.env.MPESA_SHORTCODE || '').trim();
+const TILL_NUMBER = (process.env.MPESA_TILL_NUMBER || '').trim();
 const PASSKEY = (process.env.MPESA_PASSKEY || '').trim();
 const CALLBACK_URL = (process.env.MPESA_CALLBACK_URL || '').trim();
 const MPESA_ENV = (process.env.MPESA_ENV || '').trim();
@@ -101,7 +102,7 @@ export async function POST(request: NextRequest) {
             TransactionType: 'CustomerBuyGoodsOnline',
             Amount: Math.ceil(amount),
             PartyA: formattedPhone,
-            PartyB: SHORTCODE,
+            PartyB: TILL_NUMBER,
             PhoneNumber: formattedPhone,
             CallBackURL: CALLBACK_URL,
             AccountReference: `WIFI${payment.id}`,
