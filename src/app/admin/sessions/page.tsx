@@ -24,7 +24,6 @@ export default function SessionsPage() {
         if (!confirm(`Disconnect ${session.username}?`)) return;
         try {
             await endWifiSession(session.id);
-            // Also try to remove from MikroTik
             try {
                 await fetch('/api/mikrotik/remove-user', {
                     method: 'POST',
@@ -50,47 +49,68 @@ export default function SessionsPage() {
         <div>
             <div className="flex items-center justify-between mb-6">
                 <div className="flex items-center gap-3">
-                    <div className="w-10 h-10 bg-purple-500/10 rounded-xl flex items-center justify-center">
-                        <FiUsers className="text-purple-400" size={20} />
+                    <div className="w-11 h-11 bg-gradient-to-br from-purple-500 to-violet-600 rounded-xl flex items-center justify-center shadow-md shadow-purple-500/20">
+                        <FiUsers className="text-white" size={20} />
                     </div>
                     <div>
-                        <h1 className="text-2xl font-bold text-white">Active Sessions</h1>
-                        <p className="text-sm text-slate-400">{sessions.length} active connections</p>
+                        <h1 className="text-2xl font-bold text-gray-900">Active Sessions</h1>
+                        <p className="text-sm text-gray-500">{sessions.length} active connections</p>
                     </div>
                 </div>
-                <button onClick={loadSessions} className="flex items-center gap-2 px-4 py-2 bg-dark-surface border border-dark-border text-slate-300 rounded-xl text-sm hover:bg-dark-hover">
+                <button onClick={loadSessions} className="flex items-center gap-2 px-4 py-2.5 bg-white border border-gray-200 text-gray-600 rounded-xl text-sm hover:bg-gray-50 shadow-sm">
                     <FiRefreshCw size={14} /> Refresh
                 </button>
             </div>
 
-            <div className="glass-card overflow-hidden">
+            <div className="bg-white rounded-2xl border border-gray-200 shadow-sm overflow-hidden">
                 {loading ? (
-                    <div className="flex items-center justify-center py-16"><div className="spinner !w-8 !h-8" /></div>
+                    <div className="flex items-center justify-center py-16">
+                        <div className="w-8 h-8 border-3 border-emerald-200 border-t-emerald-600 rounded-full animate-spin" />
+                    </div>
                 ) : sessions.length === 0 ? (
-                    <div className="text-center py-16 text-slate-500">
+                    <div className="text-center py-16 text-gray-400">
                         <FiWifi size={40} className="mx-auto mb-3 opacity-50" />
-                        <p>No active sessions</p>
+                        <p className="font-medium">No active sessions</p>
                     </div>
                 ) : (
-                    <table className="data-table">
-                        <thead><tr><th>User</th><th>Package</th><th>Started</th><th>Time Left</th><th>MAC</th><th>Actions</th></tr></thead>
-                        <tbody>
-                            {sessions.map((s) => (
-                                <tr key={s.id}>
-                                    <td className="font-mono text-sm font-medium">{s.username}</td>
-                                    <td className="text-sm">{s.package_name}</td>
-                                    <td className="text-xs text-slate-400">{new Date(s.started_at).toLocaleString('en-KE', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' })}</td>
-                                    <td><span className={`badge ${getTimeRemaining(s.expires_at) === 'Expired' ? 'badge-error' : 'badge-success'}`}>{getTimeRemaining(s.expires_at)}</span></td>
-                                    <td className="font-mono text-xs text-slate-400">{s.mac_address || '-'}</td>
-                                    <td>
-                                        <button onClick={() => handleDisconnect(s)} className="flex items-center gap-1 px-3 py-1.5 bg-red-500/10 text-red-400 rounded-lg text-xs hover:bg-red-500/20">
-                                            <FiXCircle size={12} /> Disconnect
-                                        </button>
-                                    </td>
+                    <div className="overflow-x-auto">
+                        <table className="w-full">
+                            <thead>
+                                <tr className="bg-gray-50">
+                                    <th className="text-left px-6 py-3 text-xs font-semibold text-gray-500 uppercase tracking-wider">User</th>
+                                    <th className="text-left px-6 py-3 text-xs font-semibold text-gray-500 uppercase tracking-wider">Package</th>
+                                    <th className="text-left px-6 py-3 text-xs font-semibold text-gray-500 uppercase tracking-wider">Started</th>
+                                    <th className="text-left px-6 py-3 text-xs font-semibold text-gray-500 uppercase tracking-wider">Time Left</th>
+                                    <th className="text-left px-6 py-3 text-xs font-semibold text-gray-500 uppercase tracking-wider">MAC</th>
+                                    <th className="text-left px-6 py-3 text-xs font-semibold text-gray-500 uppercase tracking-wider">Actions</th>
                                 </tr>
-                            ))}
-                        </tbody>
-                    </table>
+                            </thead>
+                            <tbody className="divide-y divide-gray-100">
+                                {sessions.map((s) => (
+                                    <tr key={s.id} className="hover:bg-gray-50 transition-colors">
+                                        <td className="px-6 py-4 font-mono text-sm font-medium text-gray-800">{s.username}</td>
+                                        <td className="px-6 py-4 text-sm text-gray-700">{s.package_name}</td>
+                                        <td className="px-6 py-4 text-xs text-gray-500">{new Date(s.started_at).toLocaleString('en-KE', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' })}</td>
+                                        <td className="px-6 py-4">
+                                            <span className={`inline-flex items-center px-2.5 py-1 rounded-full text-xs font-semibold ${
+                                                getTimeRemaining(s.expires_at) === 'Expired'
+                                                    ? 'bg-red-50 text-red-700 border border-red-200'
+                                                    : 'bg-emerald-50 text-emerald-700 border border-emerald-200'
+                                            }`}>
+                                                {getTimeRemaining(s.expires_at)}
+                                            </span>
+                                        </td>
+                                        <td className="px-6 py-4 font-mono text-xs text-gray-400">{s.mac_address || '-'}</td>
+                                        <td className="px-6 py-4">
+                                            <button onClick={() => handleDisconnect(s)} className="flex items-center gap-1 px-3 py-1.5 bg-red-50 text-red-600 rounded-lg text-xs font-medium hover:bg-red-100 border border-red-100 transition-all">
+                                                <FiXCircle size={12} /> Disconnect
+                                            </button>
+                                        </td>
+                                    </tr>
+                                ))}
+                            </tbody>
+                        </table>
+                    </div>
                 )}
             </div>
         </div>

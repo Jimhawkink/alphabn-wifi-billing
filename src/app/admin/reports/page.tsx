@@ -61,7 +61,7 @@ function StatCard({ icon: Icon, label, value, sub, color, bgColor, trend }: {
     color: string; bgColor: string; trend?: { value: number; label: string };
 }) {
     return (
-        <div className="stat-card relative overflow-hidden group">
+        <div className="bg-white rounded-2xl border border-gray-200 p-5 relative overflow-hidden group hover:shadow-md transition-all">
             <div className="absolute -right-4 -top-4 w-24 h-24 rounded-full opacity-[0.04] group-hover:opacity-[0.08] transition-opacity"
                 style={{ background: `var(--accent-emerald)` }} />
             <div className="flex items-center gap-3 mb-3">
@@ -69,11 +69,11 @@ function StatCard({ icon: Icon, label, value, sub, color, bgColor, trend }: {
                     <Icon className={color} size={20} />
                 </div>
             </div>
-            <p className="text-2xl font-bold text-white" style={{ fontFamily: 'Space Grotesk' }}>{value}</p>
-            <p className="text-slate-400 text-xs mt-1">{label}</p>
-            {sub && <p className="text-slate-500 text-[10px] mt-0.5">{sub}</p>}
+            <p className="text-2xl font-bold text-gray-900" style={{ fontFamily: 'Space Grotesk' }}>{value}</p>
+            <p className="text-gray-500 text-xs mt-1">{label}</p>
+            {sub && <p className="text-gray-400 text-[10px] mt-0.5">{sub}</p>}
             {trend && (
-                <div className={`flex items-center gap-1 mt-2 text-xs font-semibold ${trend.value >= 0 ? 'text-emerald-400' : 'text-red-400'}`}>
+                <div className={`flex items-center gap-1 mt-2 text-xs font-semibold ${trend.value >= 0 ? 'text-emerald-600' : 'text-red-600'}`}>
                     {trend.value >= 0 ? <FiTrendingUp size={12} /> : <FiTrendingDown size={12} />}
                     {Math.abs(trend.value)}% {trend.label}
                 </div>
@@ -87,11 +87,11 @@ function MiniBarChart({ data, color, label }: { data: { label: string; value: nu
     const max = Math.max(...data.map(d => d.value), 1);
     return (
         <div>
-            <p className="text-slate-400 text-xs font-semibold uppercase tracking-wider mb-3">{label}</p>
+            <p className="text-gray-500 text-xs font-semibold uppercase tracking-wider mb-3">{label}</p>
             <div className="flex items-end gap-1.5 h-32">
                 {data.map((d, i) => (
                     <div key={i} className="flex-1 flex flex-col items-center gap-1">
-                        <span className="text-[9px] text-slate-500 font-mono">{d.value > 0 ? d.value : ''}</span>
+                        <span className="text-[9px] text-gray-500 font-mono">{d.value > 0 ? d.value : ''}</span>
                         <div
                             className="w-full rounded-t-md transition-all duration-500"
                             style={{
@@ -100,7 +100,7 @@ function MiniBarChart({ data, color, label }: { data: { label: string; value: nu
                                 minHeight: 2,
                             }}
                         />
-                        <span className="text-[9px] text-slate-500 truncate w-full text-center">{d.label}</span>
+                        <span className="text-[9px] text-gray-500 truncate w-full text-center">{d.label}</span>
                     </div>
                 ))}
             </div>
@@ -126,10 +126,10 @@ function DonutChart({ segments, total, centerLabel }: {
         <div className="flex items-center gap-6">
             <div className="relative w-28 h-28 flex-shrink-0">
                 <div className="w-28 h-28 rounded-full" style={{ background: gradient }} />
-                <div className="absolute inset-3 rounded-full bg-[#0d1525] flex items-center justify-center">
+                <div className="absolute inset-3 rounded-full bg-white flex items-center justify-center">
                     <div className="text-center">
-                        <p className="text-white font-bold text-sm" style={{ fontFamily: 'Space Grotesk' }}>{total}</p>
-                        <p className="text-slate-500 text-[9px] uppercase">{centerLabel}</p>
+                        <p className="text-gray-900 font-bold text-sm" style={{ fontFamily: 'Space Grotesk' }}>{total}</p>
+                        <p className="text-gray-400 text-[9px] uppercase">{centerLabel}</p>
                     </div>
                 </div>
             </div>
@@ -137,9 +137,9 @@ function DonutChart({ segments, total, centerLabel }: {
                 {segments.map((seg, i) => (
                     <div key={i} className="flex items-center gap-2">
                         <div className="w-3 h-3 rounded-sm flex-shrink-0" style={{ background: seg.color }} />
-                        <span className="text-xs text-slate-300 flex-1">{seg.label}</span>
-                        <span className="text-xs font-semibold text-white">{seg.value}</span>
-                        <span className="text-[10px] text-slate-500">({pct(seg.value, total)}%)</span>
+                        <span className="text-xs text-gray-600 flex-1">{seg.label}</span>
+                        <span className="text-xs font-semibold text-gray-900">{seg.value}</span>
+                        <span className="text-[10px] text-gray-400">({pct(seg.value, total)}%)</span>
                     </div>
                 ))}
             </div>
@@ -151,7 +151,7 @@ function DonutChart({ segments, total, centerLabel }: {
 function HeatRow({ data, label, maxVal, color }: { data: number[]; label: string; maxVal: number; color: string }) {
     return (
         <div className="flex items-center gap-1.5">
-            <span className="text-[10px] text-slate-500 w-8 text-right flex-shrink-0">{label}</span>
+            <span className="text-[10px] text-gray-500 w-8 text-right flex-shrink-0">{label}</span>
             {data.map((v, i) => {
                 const opacity = maxVal > 0 ? Math.max(0.08, v / maxVal) : 0.08;
                 return (
@@ -162,7 +162,7 @@ function HeatRow({ data, label, maxVal, color }: { data: number[]; label: string
                         title={`${label} ${String(i).padStart(2, '0')}:00 — ${v} txns`}
                     >
                         {v > 0 && (
-                            <div className="absolute -top-6 left-1/2 -translate-x-1/2 bg-dark-card border border-dark-border rounded px-1.5 py-0.5 text-[9px] text-white whitespace-nowrap opacity-0 group-hover:opacity-100 transition-opacity z-10">
+                            <div className="absolute -top-6 left-1/2 -translate-x-1/2 bg-gray-800 border border-gray-700 rounded px-1.5 py-0.5 text-[9px] text-white whitespace-nowrap opacity-0 group-hover:opacity-100 transition-opacity z-10">
                                 {v} txn{v > 1 ? 's' : ''}
                             </div>
                         )}
@@ -351,8 +351,8 @@ export default function ReportsPage() {
         return (
             <div className="flex items-center justify-center h-64">
                 <div className="text-center">
-                    <div className="spinner !w-10 !h-10 mx-auto mb-4" />
-                    <p className="text-slate-400 text-sm">Loading intelligence reports...</p>
+                    <div className="w-8 h-8 border-3 border-emerald-200 border-t-emerald-600 rounded-full animate-spin mx-auto mb-4" />
+                    <p className="text-gray-500 text-sm">Loading intelligence reports...</p>
                 </div>
             </div>
         );
@@ -363,12 +363,12 @@ export default function ReportsPage() {
             {/* ═══ HEADER ═══ */}
             <div className="flex items-center justify-between mb-6 flex-wrap gap-4">
                 <div className="flex items-center gap-3">
-                    <div className="w-12 h-12 bg-gradient-to-br from-violet-500 to-fuchsia-500 rounded-2xl flex items-center justify-center shadow-lg" style={{ boxShadow: '0 0 30px rgba(139,92,246,0.2)' }}>
+                    <div className="w-12 h-12 bg-gradient-to-br from-violet-500 to-fuchsia-500 rounded-2xl flex items-center justify-center shadow-md shadow-violet-500/20">
                         <FiBarChart2 className="text-white" size={24} />
                     </div>
                     <div>
-                        <h1 className="text-2xl font-bold text-white" style={{ fontFamily: 'Space Grotesk' }}>Billing Intelligence</h1>
-                        <p className="text-slate-400 text-sm">Revenue • Transactions • Usage Analytics</p>
+                        <h1 className="text-2xl font-bold text-gray-900" style={{ fontFamily: 'Space Grotesk' }}>Billing Intelligence</h1>
+                        <p className="text-gray-500 text-sm">Revenue • Transactions • Usage Analytics</p>
                     </div>
                 </div>
                 <div className="flex items-center gap-2 flex-wrap">
@@ -376,19 +376,19 @@ export default function ReportsPage() {
                     <div className="relative">
                         <button
                             onClick={() => setShowPresets(!showPresets)}
-                            className="flex items-center gap-2 px-4 py-2.5 bg-dark-card border border-dark-border text-white rounded-xl text-sm font-medium hover:border-violet-500/50 transition-all"
+                            className="flex items-center gap-2 px-4 py-2.5 bg-white border border-gray-200 text-gray-700 rounded-xl text-sm font-medium hover:border-violet-500/50 transition-all shadow-sm"
                         >
                             <FiCalendar size={14} className="text-violet-400" />
                             {PRESETS.find(p => p.key === preset)?.label}
                             <FiChevronDown size={14} className={`transition-transform ${showPresets ? 'rotate-180' : ''}`} />
                         </button>
                         {showPresets && (
-                            <div className="absolute right-0 top-full mt-1 bg-dark-card border border-dark-border rounded-xl shadow-xl z-20 overflow-hidden min-w-[180px]">
+                            <div className="absolute right-0 top-full mt-1 bg-white border border-gray-200 rounded-xl shadow-xl z-20 overflow-hidden min-w-[180px]">
                                 {PRESETS.map(p => (
                                     <button
                                         key={p.key}
                                         onClick={() => handlePreset(p.key)}
-                                        className={`w-full text-left px-4 py-2.5 text-sm hover:bg-dark-surface transition-colors flex items-center justify-between ${preset === p.key ? 'text-violet-400 bg-violet-500/5' : 'text-slate-300'}`}
+                                        className={`w-full text-left px-4 py-2.5 text-sm hover:bg-gray-50 transition-colors flex items-center justify-between ${preset === p.key ? 'text-violet-600 bg-violet-50' : 'text-gray-600'}`}
                                     >
                                         {p.label}
                                         {preset === p.key && <FiCheck size={14} />}
@@ -401,16 +401,16 @@ export default function ReportsPage() {
                     {preset === 'custom' && (
                         <div className="flex items-center gap-2">
                             <input type="date" value={fromDate} onChange={e => setFromDate(e.target.value)}
-                                className="bg-dark-surface border border-dark-border rounded-xl px-3 py-2 text-sm text-white outline-none focus:border-violet-500" />
-                            <span className="text-slate-500 text-sm">to</span>
+                                className="bg-white border border-gray-200 rounded-xl px-3 py-2 text-sm text-gray-700 outline-none focus:border-violet-500" />
+                            <span className="text-gray-400 text-sm">to</span>
                             <input type="date" value={toDate} onChange={e => setToDate(e.target.value)}
-                                className="bg-dark-surface border border-dark-border rounded-xl px-3 py-2 text-sm text-white outline-none focus:border-violet-500" />
+                                className="bg-white border border-gray-200 rounded-xl px-3 py-2 text-sm text-gray-700 outline-none focus:border-violet-500" />
                         </div>
                     )}
-                    <button onClick={loadData} className="flex items-center gap-1.5 px-4 py-2.5 bg-dark-surface border border-dark-border text-slate-300 rounded-xl text-sm hover:bg-dark-hover transition-all">
+                    <button onClick={loadData} className="flex items-center gap-1.5 px-4 py-2.5 bg-white border border-gray-200 text-gray-600 rounded-xl text-sm hover:bg-gray-50 transition-all shadow-sm">
                         <FiRefreshCw size={14} /> Refresh
                     </button>
-                    <button onClick={exportCSV} className="flex items-center gap-1.5 px-4 py-2.5 bg-emerald-500/10 text-emerald-400 rounded-xl text-sm hover:bg-emerald-500/20 transition-all border border-emerald-500/20">
+                    <button onClick={exportCSV} className="flex items-center gap-1.5 px-4 py-2.5 bg-emerald-50 text-emerald-600 border-emerald-200 rounded-xl text-sm hover:bg-emerald-500/20 transition-all border border-emerald-500/20">
                         <FiDownload size={14} /> Export CSV
                     </button>
                     <button onClick={handlePrint} className="flex items-center gap-1.5 px-4 py-2.5 bg-blue-500/10 text-blue-400 rounded-xl text-sm hover:bg-blue-500/20 transition-all border border-blue-500/20">
@@ -443,7 +443,7 @@ export default function ReportsPage() {
             {/* ═══ REVENUE CHART + PACKAGE BREAKDOWN ═══ */}
             <div className="grid grid-cols-1 lg:grid-cols-3 gap-4 mb-6">
                 {/* Revenue Chart */}
-                <div className="lg:col-span-2 glass-card p-6">
+                <div className="lg:col-span-2 bg-white rounded-2xl border border-gray-200 shadow-sm p-6">
                     <div className="flex items-center justify-between mb-4">
                         <h2 className="text-white font-semibold flex items-center gap-2">
                             <FiTrendingUp className="text-emerald-400" size={16} /> Daily Revenue
@@ -460,8 +460,8 @@ export default function ReportsPage() {
                 </div>
 
                 {/* Package Revenue Breakdown */}
-                <div className="glass-card p-6">
-                    <h2 className="text-white font-semibold flex items-center gap-2 mb-4">
+                <div className="bg-white rounded-2xl border border-gray-200 shadow-sm p-6">
+                    <h2 className="text-gray-900 font-semibold flex items-center gap-2 mb-4">
                         <FiPieChart className="text-cyan-400" size={16} /> By Package
                     </h2>
                     {analytics.packageRanking.length > 0 ? (
@@ -483,15 +483,15 @@ export default function ReportsPage() {
             {/* ═══ TRANSACTION HEATMAP + TOP PACKAGES ═══ */}
             <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 mb-6">
                 {/* Peak Hours Heatmap */}
-                <div className="glass-card p-6">
-                    <h2 className="text-white font-semibold flex items-center gap-2 mb-4">
+                <div className="bg-white rounded-2xl border border-gray-200 shadow-sm p-6">
+                    <h2 className="text-gray-900 font-semibold flex items-center gap-2 mb-4">
                         <FiClock className="text-amber-400" size={16} /> Peak Hours Heatmap
                     </h2>
                     <div className="space-y-1">
                         <div className="flex items-center gap-1.5 mb-1">
                             <span className="w-8" />
                             {[...Array(24)].map((_, i) => (
-                                <span key={i} className="flex-1 text-center text-[8px] text-slate-600">
+                                <span key={i} className="flex-1 text-center text-[8px] text-gray-400">
                                     {i % 3 === 0 ? `${String(i).padStart(2, '0')}` : ''}
                                 </span>
                             ))}
@@ -512,8 +512,8 @@ export default function ReportsPage() {
                 </div>
 
                 {/* Package Revenue Ranking */}
-                <div className="glass-card p-6">
-                    <h2 className="text-white font-semibold flex items-center gap-2 mb-4">
+                <div className="bg-white rounded-2xl border border-gray-200 shadow-sm p-6">
+                    <h2 className="text-gray-900 font-semibold flex items-center gap-2 mb-4">
                         <FiTag className="text-violet-400" size={16} /> Package Performance
                     </h2>
                     <div className="space-y-3">
@@ -532,7 +532,7 @@ export default function ReportsPage() {
                                         <span className="text-emerald-400 font-semibold">{fmtMoney(data.revenue)}</span>
                                     </div>
                                     <div className="flex items-center gap-2">
-                                        <div className="flex-1 h-2 bg-dark-surface rounded-full overflow-hidden">
+                                        <div className="flex-1 h-2 bg-gray-100 rounded-full overflow-hidden">
                                             <div className="h-full rounded-full transition-all duration-700 group-hover:brightness-125"
                                                 style={{
                                                     width: `${(data.revenue / maxRev) * 100}%`,
@@ -553,26 +553,26 @@ export default function ReportsPage() {
             {/* ═══ CUSTOMER INSIGHTS + INTERNET USAGE ═══ */}
             <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 mb-6">
                 {/* Customer Intelligence */}
-                <div className="glass-card p-6">
-                    <h2 className="text-white font-semibold flex items-center gap-2 mb-4">
+                <div className="bg-white rounded-2xl border border-gray-200 shadow-sm p-6">
+                    <h2 className="text-gray-900 font-semibold flex items-center gap-2 mb-4">
                         <FiUsers className="text-purple-400" size={16} /> Customer Intelligence
                     </h2>
                     <div className="grid grid-cols-2 gap-3 mb-5">
-                        <div className="bg-dark-surface rounded-xl p-3">
+                        <div className="bg-gray-50 rounded-xl p-3 border border-gray-100">
                             <p className="text-2xl font-bold text-white" style={{ fontFamily: 'Space Grotesk' }}>{analytics.uniquePhones}</p>
                             <p className="text-[10px] text-slate-500 uppercase tracking-wider font-semibold">Unique Customers</p>
                         </div>
-                        <div className="bg-dark-surface rounded-xl p-3">
+                        <div className="bg-gray-50 rounded-xl p-3 border border-gray-100">
                             <p className="text-2xl font-bold text-violet-400" style={{ fontFamily: 'Space Grotesk' }}>{analytics.repeatCustomers}</p>
                             <p className="text-[10px] text-slate-500 uppercase tracking-wider font-semibold">Repeat Customers</p>
                         </div>
-                        <div className="bg-dark-surface rounded-xl p-3">
+                        <div className="bg-gray-50 rounded-xl p-3 border border-gray-100">
                             <p className="text-2xl font-bold text-cyan-400" style={{ fontFamily: 'Space Grotesk' }}>
                                 {analytics.uniquePhones > 0 ? pct(analytics.repeatCustomers, analytics.uniquePhones) : 0}%
                             </p>
                             <p className="text-[10px] text-slate-500 uppercase tracking-wider font-semibold">Retention Rate</p>
                         </div>
-                        <div className="bg-dark-surface rounded-xl p-3">
+                        <div className="bg-gray-50 rounded-xl p-3 border border-gray-100">
                             <p className="text-2xl font-bold text-amber-400" style={{ fontFamily: 'Space Grotesk' }}>
                                 {analytics.uniquePhones > 0 ? (analytics.completed.length / analytics.uniquePhones).toFixed(1) : 0}
                             </p>
@@ -583,12 +583,12 @@ export default function ReportsPage() {
                     <p className="text-slate-400 text-xs font-semibold uppercase tracking-wider mb-2">Top Customers</p>
                     <div className="space-y-2">
                         {analytics.topCustomers.map(([phone, count], i) => (
-                            <div key={phone} className="flex items-center justify-between px-3 py-2 bg-dark-surface rounded-lg">
+                            <div key={phone} className="flex items-center justify-between px-3 py-2 bg-gray-50 rounded-lg border border-gray-100">
                                 <div className="flex items-center gap-2">
                                     <span className="w-5 h-5 rounded-full bg-purple-500/20 text-purple-400 text-[10px] font-bold flex items-center justify-center">
                                         {i + 1}
                                     </span>
-                                    <span className="text-sm font-mono text-slate-300">{phone}</span>
+                                    <span className="text-sm font-mono text-gray-700">{phone}</span>
                                 </div>
                                 <span className="text-xs font-semibold text-white">{count} purchase{count > 1 ? 's' : ''}</span>
                             </div>
@@ -600,12 +600,12 @@ export default function ReportsPage() {
                 </div>
 
                 {/* Internet Usage */}
-                <div className="glass-card p-6">
-                    <h2 className="text-white font-semibold flex items-center gap-2 mb-4">
+                <div className="bg-white rounded-2xl border border-gray-200 shadow-sm p-6">
+                    <h2 className="text-gray-900 font-semibold flex items-center gap-2 mb-4">
                         <FiActivity className="text-rose-400" size={16} /> Internet Usage
                     </h2>
                     <div className="grid grid-cols-2 gap-3 mb-5">
-                        <div className="bg-dark-surface rounded-xl p-3">
+                        <div className="bg-gray-50 rounded-xl p-3 border border-gray-100">
                             <div className="flex items-center gap-2 mb-1">
                                 <FiDownload className="text-cyan-400" size={14} />
                                 <p className="text-[10px] text-slate-500 uppercase tracking-wider font-semibold">Downloaded</p>
@@ -614,7 +614,7 @@ export default function ReportsPage() {
                                 {fmtBytes(analytics.totalBytesIn)}
                             </p>
                         </div>
-                        <div className="bg-dark-surface rounded-xl p-3">
+                        <div className="bg-gray-50 rounded-xl p-3 border border-gray-100">
                             <div className="flex items-center gap-2 mb-1">
                                 <FiUpload className="text-purple-400" size={14} />
                                 <p className="text-[10px] text-slate-500 uppercase tracking-wider font-semibold">Uploaded</p>
@@ -623,7 +623,7 @@ export default function ReportsPage() {
                                 {fmtBytes(analytics.totalBytesOut)}
                             </p>
                         </div>
-                        <div className="bg-dark-surface rounded-xl p-3">
+                        <div className="bg-gray-50 rounded-xl p-3 border border-gray-100">
                             <div className="flex items-center gap-2 mb-1">
                                 <FiWifi className="text-emerald-400" size={14} />
                                 <p className="text-[10px] text-slate-500 uppercase tracking-wider font-semibold">Total Data</p>
@@ -632,7 +632,7 @@ export default function ReportsPage() {
                                 {fmtBytes(analytics.totalBytesIn + analytics.totalBytesOut)}
                             </p>
                         </div>
-                        <div className="bg-dark-surface rounded-xl p-3">
+                        <div className="bg-gray-50 rounded-xl p-3 border border-gray-100">
                             <div className="flex items-center gap-2 mb-1">
                                 <FiUsers className="text-amber-400" size={14} />
                                 <p className="text-[10px] text-slate-500 uppercase tracking-wider font-semibold">Total Sessions</p>
@@ -662,8 +662,8 @@ export default function ReportsPage() {
             {/* ═══ TRANSACTIONS BY HOUR + PAYMENT METHODS ═══ */}
             <div className="grid grid-cols-1 lg:grid-cols-3 gap-4 mb-6">
                 {/* Hourly Distribution */}
-                <div className="lg:col-span-2 glass-card p-6">
-                    <h2 className="text-white font-semibold flex items-center gap-2 mb-4">
+                <div className="lg:col-span-2 bg-white rounded-2xl border border-gray-200 shadow-sm p-6">
+                    <h2 className="text-gray-900 font-semibold flex items-center gap-2 mb-4">
                         <FiClock className="text-cyan-400" size={16} /> Transactions by Hour
                     </h2>
                     <MiniBarChart
@@ -677,8 +677,8 @@ export default function ReportsPage() {
                 </div>
 
                 {/* Payment Methods */}
-                <div className="glass-card p-6">
-                    <h2 className="text-white font-semibold flex items-center gap-2 mb-4">
+                <div className="bg-white rounded-2xl border border-gray-200 shadow-sm p-6">
+                    <h2 className="text-gray-900 font-semibold flex items-center gap-2 mb-4">
                         <HiOutlineSignal className="text-green-400" size={16} /> Payment Methods
                     </h2>
                     {Object.entries(analytics.methodCounts).length > 0 ? (
@@ -696,7 +696,7 @@ export default function ReportsPage() {
                                             <span className="text-slate-300">{icons[method] || '💰'} {method.replace('_', ' ').toUpperCase()}</span>
                                             <span className="font-semibold text-white">{count}</span>
                                         </div>
-                                        <div className="h-2 bg-dark-surface rounded-full overflow-hidden">
+                                        <div className="h-2 bg-gray-100 rounded-full overflow-hidden">
                                             <div className="h-full rounded-full"
                                                 style={{
                                                     width: `${pct(count, analytics.completed.length)}%`,
@@ -714,8 +714,8 @@ export default function ReportsPage() {
             </div>
 
             {/* ═══ DAILY TRANSACTIONS TABLE ═══ */}
-            <div className="glass-card p-6 mb-6">
-                <h2 className="text-white font-semibold flex items-center gap-2 mb-4">
+            <div className="bg-white rounded-2xl border border-gray-200 shadow-sm p-6 mb-6">
+                <h2 className="text-gray-900 font-semibold flex items-center gap-2 mb-4">
                     <FiBarChart2 className="text-violet-400" size={16} /> Daily Transactions Summary
                 </h2>
                 <div className="overflow-x-auto">
@@ -737,7 +737,7 @@ export default function ReportsPage() {
                                 const change = prevRev > 0 ? Math.round(((rev - prevRev) / prevRev) * 100) : 0;
                                 return (
                                     <tr key={d.label}>
-                                        <td className="font-medium text-white">{d.label}</td>
+                                        <td className="font-medium text-gray-900">{d.label}</td>
                                         <td><span className="badge badge-info">{d.value}</span></td>
                                         <td className="font-semibold text-emerald-400">{fmtMoney(rev)}</td>
                                         <td className="text-slate-300">{fmtMoney(avg)}</td>
@@ -760,8 +760,8 @@ export default function ReportsPage() {
             </div>
 
             {/* ═══ FINANCIAL SUMMARY ═══ */}
-            <div className="glass-card p-6 mb-8">
-                <h2 className="text-white font-semibold flex items-center gap-2 mb-4">
+            <div className="bg-white rounded-2xl border border-gray-200 shadow-sm p-6 mb-8">
+                <h2 className="text-gray-900 font-semibold flex items-center gap-2 mb-4">
                     <FiDollarSign className="text-emerald-400" size={16} /> Financial Summary
                 </h2>
                 <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
@@ -790,7 +790,7 @@ export default function ReportsPage() {
             </div>
 
             {/* Footer */}
-            <div className="text-center text-slate-600 text-xs pb-8">
+            <div className="text-center text-gray-400 text-xs pb-8">
                 <p>AlphaBN WiFi • Billing Intelligence Report • Generated {new Date().toLocaleString('en-KE')}</p>
             </div>
         </div>
