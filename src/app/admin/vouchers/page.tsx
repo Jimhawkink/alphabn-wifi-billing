@@ -20,15 +20,10 @@ export default function VouchersPage() {
     const loadData = async () => {
         setLoading(true);
         try {
-            const [v, p] = await Promise.all([
-                getWifiVouchers().catch(() => []),
-                getAllWifiPackages().catch(() => []),
-            ]);
-            setVouchers(v);
-            setPackages(p);
+            const [v, p] = await Promise.all([getWifiVouchers().catch(() => []), getAllWifiPackages().catch(() => [])]);
+            setVouchers(v); setPackages(p);
             if (p.length > 0 && !genPkgId) setGenPkgId(p[0].id);
-        } catch { console.error('Failed to load data'); }
-        finally { setLoading(false); }
+        } catch { console.error('Failed'); } finally { setLoading(false); }
     };
 
     const handleGenerate = async () => {
@@ -36,13 +31,9 @@ export default function VouchersPage() {
         if (!pkg) { toast.error('Select a package'); return; }
         setGenerating(true);
         try {
-            const newVouchers = await generateBulkVouchers(pkg.id, pkg.name, pkg.duration_hours, genCount, 'admin');
-            toast.success(`${newVouchers.length} vouchers generated`);
-            setShowGenerate(false);
-            loadData();
-        } catch (err) {
-            toast.error('Failed to generate: ' + (err as Error).message);
-        } finally { setGenerating(false); }
+            const nv = await generateBulkVouchers(pkg.id, pkg.name, pkg.duration_hours, genCount, 'admin');
+            toast.success(`${nv.length} vouchers generated`); setShowGenerate(false); loadData();
+        } catch (err) { toast.error('Failed: ' + (err as Error).message); } finally { setGenerating(false); }
     };
 
     const copyVoucher = (code: string, password: string) => {
@@ -51,49 +42,42 @@ export default function VouchersPage() {
     };
 
     const filtered = filter === 'all' ? vouchers : vouchers.filter(v => v.status === filter);
+    const inputCls = "w-full bg-gray-50 border border-gray-200 rounded-xl px-3 py-2.5 text-gray-800 text-sm outline-none focus:border-emerald-500 focus:ring-4 focus:ring-emerald-500/10";
 
     return (
         <div>
-            <div className="flex items-center justify-between mb-6">
+            <div className="flex items-center justify-between mb-6 flex-wrap gap-4">
                 <div className="flex items-center gap-3">
-                    <div className="w-10 h-10 bg-orange-500/10 rounded-xl flex items-center justify-center">
-                        <FiTag className="text-orange-400" size={20} />
+                    <div className="w-11 h-11 bg-gradient-to-br from-amber-500 to-orange-600 rounded-xl flex items-center justify-center shadow-md shadow-amber-500/20">
+                        <FiTag className="text-white" size={20} />
                     </div>
                     <div>
-                        <h1 className="text-2xl font-bold text-white">Vouchers</h1>
-                        <p className="text-sm text-slate-400">{vouchers.filter(v => v.status === 'unused').length} unused / {vouchers.length} total</p>
+                        <h1 className="text-2xl font-bold text-gray-900">Vouchers</h1>
+                        <p className="text-sm text-gray-500">{vouchers.filter(v => v.status === 'unused').length} unused / {vouchers.length} total</p>
                     </div>
                 </div>
                 <div className="flex gap-2">
-                    <button onClick={() => setShowGenerate(!showGenerate)} className="flex items-center gap-2 px-4 py-2.5 bg-gradient-to-r from-emerald-500 to-cyan-500 text-white rounded-xl font-medium text-sm hover:shadow-glow-emerald">
-                        <FiPlus size={16} /> Generate Vouchers
+                    <button onClick={() => setShowGenerate(!showGenerate)} className="flex items-center gap-2 px-4 py-2.5 bg-gradient-to-r from-emerald-500 to-teal-600 text-white rounded-xl font-medium text-sm shadow-md shadow-emerald-500/20">
+                        <FiPlus size={16} /> Generate
                     </button>
-                    <button onClick={loadData} className="flex items-center gap-2 px-4 py-2 bg-dark-surface border border-dark-border text-slate-300 rounded-xl text-sm hover:bg-dark-hover">
+                    <button onClick={loadData} className="flex items-center gap-2 px-4 py-2.5 bg-white border border-gray-200 text-gray-600 rounded-xl text-sm hover:bg-gray-50 shadow-sm">
                         <FiRefreshCw size={14} />
                     </button>
                 </div>
             </div>
 
-            {/* Generate Form */}
             {showGenerate && (
-                <div className="glass-card p-6 mb-6">
-                    <h3 className="text-white font-semibold mb-4">Generate Bulk Vouchers</h3>
+                <div className="bg-white rounded-2xl border border-gray-200 shadow-sm p-6 mb-6">
+                    <h3 className="text-gray-900 font-semibold mb-4">Generate Bulk Vouchers</h3>
                     <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-                        <div>
-                            <label className="block text-slate-400 text-xs mb-1">Package</label>
-                            <select value={genPkgId} onChange={(e) => setGenPkgId(parseInt(e.target.value))}
-                                className="w-full bg-dark-surface border border-dark-border rounded-lg px-3 py-2.5 text-white text-sm outline-none focus:border-emerald-500">
+                        <div><label className="block text-gray-500 text-xs font-medium mb-1">Package</label>
+                            <select value={genPkgId} onChange={(e) => setGenPkgId(parseInt(e.target.value))} className={inputCls}>
                                 {packages.map(p => <option key={p.id} value={p.id}>{p.name} - KSh {p.price}</option>)}
-                            </select>
-                        </div>
-                        <div>
-                            <label className="block text-slate-400 text-xs mb-1">Quantity</label>
-                            <input type="number" value={genCount} min={1} max={100} onChange={(e) => setGenCount(parseInt(e.target.value))}
-                                className="w-full bg-dark-surface border border-dark-border rounded-lg px-3 py-2.5 text-white text-sm outline-none focus:border-emerald-500" />
-                        </div>
+                            </select></div>
+                        <div><label className="block text-gray-500 text-xs font-medium mb-1">Quantity</label>
+                            <input type="number" value={genCount} min={1} max={100} onChange={(e) => setGenCount(parseInt(e.target.value))} className={inputCls} /></div>
                         <div className="flex items-end">
-                            <button onClick={handleGenerate} disabled={generating}
-                                className="flex items-center gap-2 px-6 py-2.5 bg-emerald-600 text-white rounded-lg text-sm font-medium hover:bg-emerald-700 disabled:opacity-50">
+                            <button onClick={handleGenerate} disabled={generating} className="flex items-center gap-2 px-6 py-2.5 bg-emerald-600 text-white rounded-xl text-sm font-medium hover:bg-emerald-700 disabled:opacity-50 shadow-sm">
                                 {generating ? 'Generating...' : 'Generate'}
                             </button>
                         </div>
@@ -101,38 +85,41 @@ export default function VouchersPage() {
                 </div>
             )}
 
-            {/* Filter tabs */}
             <div className="flex gap-2 mb-4">
                 {['all', 'unused', 'active', 'expired'].map(f => (
                     <button key={f} onClick={() => setFilter(f)}
-                        className={`px-4 py-1.5 rounded-lg text-sm font-medium transition-all ${filter === f ? 'bg-emerald-500/20 text-emerald-400 border border-emerald-500/30' : 'bg-dark-surface text-slate-400 border border-dark-border hover:bg-dark-hover'}`}>
+                        className={`px-4 py-1.5 rounded-xl text-sm font-medium transition-all border ${filter === f ? 'bg-emerald-50 text-emerald-700 border-emerald-200' : 'bg-white text-gray-500 border-gray-200 hover:bg-gray-50'}`}>
                         {f.charAt(0).toUpperCase() + f.slice(1)}
                     </button>
                 ))}
             </div>
 
-            <div className="glass-card overflow-hidden">
+            <div className="bg-white rounded-2xl border border-gray-200 shadow-sm overflow-hidden">
                 {loading ? (
-                    <div className="flex items-center justify-center py-16"><div className="spinner !w-8 !h-8" /></div>
+                    <div className="flex items-center justify-center py-16"><div className="w-8 h-8 border-3 border-emerald-200 border-t-emerald-600 rounded-full animate-spin" /></div>
                 ) : filtered.length === 0 ? (
-                    <div className="text-center py-16 text-slate-500">
-                        <FiTag size={40} className="mx-auto mb-3 opacity-50" />
-                        <p>No vouchers found</p>
-                    </div>
+                    <div className="text-center py-16 text-gray-400"><FiTag size={40} className="mx-auto mb-3 opacity-50" /><p>No vouchers found</p></div>
                 ) : (
                     <div className="overflow-x-auto">
-                        <table className="data-table">
-                            <thead><tr><th>Code</th><th>Password</th><th>Package</th><th>Status</th><th>Created</th><th>Actions</th></tr></thead>
-                            <tbody>
+                        <table className="w-full">
+                            <thead><tr className="bg-gray-50">
+                                <th className="text-left px-6 py-3 text-xs font-semibold text-gray-500 uppercase tracking-wider">Code</th>
+                                <th className="text-left px-6 py-3 text-xs font-semibold text-gray-500 uppercase tracking-wider">Password</th>
+                                <th className="text-left px-6 py-3 text-xs font-semibold text-gray-500 uppercase tracking-wider">Package</th>
+                                <th className="text-left px-6 py-3 text-xs font-semibold text-gray-500 uppercase tracking-wider">Status</th>
+                                <th className="text-left px-6 py-3 text-xs font-semibold text-gray-500 uppercase tracking-wider">Created</th>
+                                <th className="text-left px-6 py-3 text-xs font-semibold text-gray-500 uppercase tracking-wider">Actions</th>
+                            </tr></thead>
+                            <tbody className="divide-y divide-gray-100">
                                 {filtered.map((v) => (
-                                    <tr key={v.id}>
-                                        <td className="font-mono font-bold text-emerald-400 tracking-wider">{v.code}</td>
-                                        <td className="font-mono text-sm">{v.password}</td>
-                                        <td className="text-sm">{v.package_name}</td>
-                                        <td><span className={`badge ${v.status === 'unused' ? 'badge-info' : v.status === 'active' ? 'badge-success' : 'badge-error'}`}>{v.status}</span></td>
-                                        <td className="text-xs text-slate-400">{new Date(v.created_at).toLocaleDateString('en-KE')}</td>
-                                        <td>
-                                            <button onClick={() => copyVoucher(v.code, v.password)} className="flex items-center gap-1 px-3 py-1.5 bg-blue-500/10 text-blue-400 rounded-lg text-xs hover:bg-blue-500/20">
+                                    <tr key={v.id} className="hover:bg-gray-50 transition-colors">
+                                        <td className="px-6 py-4 font-mono font-bold text-emerald-600 tracking-wider">{v.code}</td>
+                                        <td className="px-6 py-4 font-mono text-sm text-gray-700">{v.password}</td>
+                                        <td className="px-6 py-4 text-sm text-gray-600">{v.package_name}</td>
+                                        <td className="px-6 py-4"><span className={`inline-flex items-center px-2.5 py-1 rounded-full text-xs font-semibold ${v.status === 'unused' ? 'bg-blue-50 text-blue-700 border border-blue-200' : v.status === 'active' ? 'bg-emerald-50 text-emerald-700 border border-emerald-200' : 'bg-red-50 text-red-700 border border-red-200'}`}>{v.status}</span></td>
+                                        <td className="px-6 py-4 text-xs text-gray-400">{new Date(v.created_at).toLocaleDateString('en-KE')}</td>
+                                        <td className="px-6 py-4">
+                                            <button onClick={() => copyVoucher(v.code, v.password)} className="flex items-center gap-1 px-3 py-1.5 bg-blue-50 text-blue-600 rounded-lg text-xs hover:bg-blue-100 border border-blue-100 transition-all">
                                                 <FiCopy size={12} /> Copy
                                             </button>
                                         </td>
