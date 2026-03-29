@@ -4,12 +4,14 @@ import { createWifiPayment } from '@/lib/supabase';
 export const dynamic = 'force-dynamic';
 
 // Live M-Pesa credentials (direct Safaricom Daraja API)
-const CONSUMER_KEY = process.env.MPESA_CONSUMER_KEY!;
-const CONSUMER_SECRET = process.env.MPESA_CONSUMER_SECRET!;
-const SHORTCODE = process.env.MPESA_SHORTCODE!;
-const PASSKEY = process.env.MPESA_PASSKEY!;
-const CALLBACK_URL = process.env.MPESA_CALLBACK_URL!;
-const IS_PRODUCTION = process.env.MPESA_ENV === 'production';
+// .trim() strips any \r\n that PowerShell may have added to env vars
+const CONSUMER_KEY = (process.env.MPESA_CONSUMER_KEY || '').trim();
+const CONSUMER_SECRET = (process.env.MPESA_CONSUMER_SECRET || '').trim();
+const SHORTCODE = (process.env.MPESA_SHORTCODE || '').trim();
+const PASSKEY = (process.env.MPESA_PASSKEY || '').trim();
+const CALLBACK_URL = (process.env.MPESA_CALLBACK_URL || '').trim();
+const MPESA_ENV = (process.env.MPESA_ENV || '').trim();
+const IS_PRODUCTION = MPESA_ENV === 'production';
 
 const BASE_URL = IS_PRODUCTION
     ? 'https://api.safaricom.co.ke'
