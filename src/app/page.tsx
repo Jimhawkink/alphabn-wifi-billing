@@ -111,7 +111,7 @@ export default function CaptivePortal() {
         const check = async () => {
             attempts++;
             try {
-                const res = await fetch(`/api/jenga/status?paymentId=${paymentId}`);
+                const res = await fetch(`/api/mpesa/status?paymentId=${paymentId}`);
                 const data = await res.json();
                 if (data.status === 'completed') {
                     setVoucherResult({ code: data.voucher?.code || '', password: data.voucher?.password || '' });
@@ -134,7 +134,7 @@ export default function CaptivePortal() {
         setIsSearching(true);
         setSearchResult(null);
         try {
-            const res = await fetch(`/api/jenga/status?reference=${encodeURIComponent(searchRef)}`);
+            const res = await fetch(`/api/mpesa/status?reference=${encodeURIComponent(searchRef)}`);
             const data = await res.json();
             if (data.found) {
                 if (data.status === 'completed' && data.voucher) {
