@@ -98,7 +98,7 @@ export async function POST(request: NextRequest) {
             BusinessShortCode: SHORTCODE,
             Password: password,
             Timestamp: timestamp,
-            TransactionType: 'CustomerPayBillOnline',
+            TransactionType: 'CustomerBuyGoodsOnline',
             Amount: Math.ceil(amount),
             PartyA: formattedPhone,
             PartyB: SHORTCODE,
@@ -109,6 +109,7 @@ export async function POST(request: NextRequest) {
         };
 
         console.log(`[WiFi M-Pesa] STK Push: ${formattedPhone}, KSh ${amount}, Ref: WIFI${payment.id}`);
+        console.log(`[WiFi M-Pesa] Payload:`, JSON.stringify(stkPayload));
 
         const stkRes = await fetch(`${BASE_URL}/mpesa/stkpush/v1/processrequest`, {
             method: 'POST',
@@ -148,8 +149,9 @@ export async function POST(request: NextRequest) {
             console.error('[WiFi M-Pesa] STK Push error:', stkData);
             return NextResponse.json({
                 success: false,
-                message: stkData.errorMessage || stkData.CustomerMessage || 'Payment request failed. Please try again.',
+                message: stkData.errorMessage || stkData.CustomerMessage || stkData.ResponseDescription || `STK failed: ${JSON.stringify(stkData).substring(0, 150)}`,
                 paymentId: payment.id,
+                rawResponse: stkData,
             }, { status: 400 });
         }
     } catch (error: unknown) {
