@@ -14,11 +14,11 @@ export async function GET(req: NextRequest) {
     }
 
     try {
-        // Find active vouchers that haven't been synced to MikroTik yet
+        // Find vouchers that haven't been synced to MikroTik yet
         const { data: vouchers, error } = await supabase
             .from('wifi_vouchers')
             .select('*, wifi_packages(*)')
-            .eq('status', 'active')
+            .in('status', ['unused', 'active'])
             .eq('mikrotik_synced', false)
             .order('created_at', { ascending: true })
             .limit(10);

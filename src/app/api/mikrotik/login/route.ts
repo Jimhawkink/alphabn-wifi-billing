@@ -1,8 +1,10 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { findVoucherByCode, activateVoucher, createWifiSession } from '@/lib/supabase';
-import { createHotspotUser, hoursToMikrotikUptime } from '@/lib/mikrotik';
 
 // Login to WiFi via voucher code or username/password
+// NOTE: We do NOT try to create MikroTik users here (Vercel can't reach local router)
+// Instead, the MikroTik sync scheduler creates users automatically every 30s
+// This endpoint validates the voucher, activates it, and returns MikroTik login URL
 export async function POST(request: NextRequest) {
     try {
         const body = await request.json();
@@ -33,47 +35,30 @@ export async function POST(request: NextRequest) {
                 );
             }
 
-            // If voucher is active, check if it has expired
+            // If voucher is active, check if it has expired by time
             if (voucher.status === 'active' && voucher.expires_at) {
                 const expiresAt = new Date(voucher.expires_at).getTime();
                 if (Date.now() > expiresAt) {
-                    // Auto-expire this voucher and its session
                     try {
                         const { supabase } = await import('@/lib/supabase');
                         await supabase.from('wifi_vouchers').update({ status: 'expired' }).eq('id', voucher.id);
                         await supabase.from('wifi_sessions').update({ status: 'expired', ended_at: new Date().toISOString() })
                             .eq('voucher_id', voucher.id).eq('status', 'active');
-                        // Remove from MikroTik
-                        try { await (await import('@/lib/mikrotik')).removeHotspotUser(voucher.username); } catch { /* ok */ }
                     } catch { /* best effort */ }
 
                     return NextResponse.json(
-                        { success: false, message: 'Your internet package has expired. Please buy a new package to continue browsing.' },
+                        { success: false, message: 'Your internet package has expired. Please buy a new package.' },
                         { status: 403 }
                     );
                 }
             }
 
-            // If voucher is unused, activate it
+            // If voucher is unused, activate it now
             if (voucher.status === 'unused') {
                 await activateVoucher(voucher.id, voucher.duration_hours);
             }
 
-            // Create/ensure MikroTik user exists
-            try {
-                await createHotspotUser(
-                    voucher.username,
-                    voucher.password,
-                    'default', // Will use MikroTik's default profile
-                    hoursToMikrotikUptime(voucher.duration_hours),
-                    `Voucher: ${voucher.code}`
-                );
-            } catch (mikrotikError) {
-                // User might already exist - that's okay
-                console.log('MikroTik user creation (may already exist):', mikrotikError);
-            }
-
-            // Create session
+            // Create session record
             try {
                 await createWifiSession({
                     voucher_id: voucher.id,
@@ -88,29 +73,31 @@ export async function POST(request: NextRequest) {
                 console.error('Session creation error:', sessionError);
             }
 
-            // Return login URL for MikroTik
+            // Return credentials + MikroTik login URL
+            // The user's browser IS on the local network, so it CAN reach 192.168.88.1
+            const mikrotikIp = process.env.MIKROTIK_HOST || '192.168.88.1';
+            const loginUrl = `http://${mikrotikIp}/login?username=${encodeURIComponent(voucher.username)}&password=${encodeURIComponent(voucher.password)}&dst=http://www.google.com`;
+
             return NextResponse.json({
                 success: true,
-                message: 'Login successful',
+                message: 'Login successful! Connecting...',
                 username: voucher.username,
                 password: voucher.password,
-                loginUrl: `/login?username=${encodeURIComponent(voucher.username)}&password=${encodeURIComponent(voucher.password)}`,
+                mikrotikLoginUrl: loginUrl,
             });
         }
 
         // Username/password login
         if (username && password) {
-            try {
-                await createHotspotUser(username, password, 'default', undefined, 'Manual login');
-            } catch {
-                // User might exist  
-            }
+            const mikrotikIp = process.env.MIKROTIK_HOST || '192.168.88.1';
+            const loginUrl = `http://${mikrotikIp}/login?username=${encodeURIComponent(username)}&password=${encodeURIComponent(password)}&dst=http://www.google.com`;
 
             return NextResponse.json({
                 success: true,
-                message: 'Login successful',
+                message: 'Login successful! Connecting...',
                 username,
                 password,
+                mikrotikLoginUrl: loginUrl,
             });
         }
 

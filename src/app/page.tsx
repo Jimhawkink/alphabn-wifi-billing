@@ -162,9 +162,14 @@ export default function CaptivePortal() {
             });
             const data = await res.json();
             if (res.ok && data.success) {
-                toast.success('Connected! Enjoy your internet.');
-                const dst = new URLSearchParams(window.location.search).get('dst');
-                window.location.href = dst ? decodeURIComponent(dst) : 'http://www.google.com';
+                toast.success('Connecting to WiFi...');
+                // Redirect to MikroTik's local login page (browser IS on local network)
+                if (data.mikrotikLoginUrl) {
+                    window.location.href = data.mikrotikLoginUrl;
+                } else {
+                    // Fallback: try direct MikroTik login
+                    window.location.href = `http://192.168.88.1/login?username=${encodeURIComponent(data.username)}&password=${encodeURIComponent(data.password)}&dst=http://www.google.com`;
+                }
             } else { toast.error(data.message || 'Invalid voucher'); }
         } catch { toast.error('Connection error.'); }
         finally { setIsProcessing(false); }
@@ -181,9 +186,12 @@ export default function CaptivePortal() {
             });
             const data = await res.json();
             if (res.ok && data.success) {
-                toast.success('Connected!');
-                const dst = new URLSearchParams(window.location.search).get('dst');
-                window.location.href = dst ? decodeURIComponent(dst) : 'http://www.google.com';
+                toast.success('Connecting to WiFi...');
+                if (data.mikrotikLoginUrl) {
+                    window.location.href = data.mikrotikLoginUrl;
+                } else {
+                    window.location.href = `http://192.168.88.1/login?username=${encodeURIComponent(username)}&password=${encodeURIComponent(password)}&dst=http://www.google.com`;
+                }
             } else { toast.error(data.message || 'Invalid credentials'); }
         } catch { toast.error('Connection error.'); }
         finally { setIsProcessing(false); }
@@ -492,7 +500,7 @@ export default function CaptivePortal() {
                                 }}
                                 className="portal-btn portal-btn-green flex-1 !py-3.5"
                             >
-                                ⚡ Auto-Connect
+                                ⚡ Connect Now
                             </button>
                             <button
                                 onClick={() => setShowSuccessModal(false)}
