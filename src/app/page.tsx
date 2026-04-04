@@ -151,6 +151,28 @@ export default function CaptivePortal() {
         finally { setIsSearching(false); }
     };
 
+    // Submit login to MikroTik via hidden form POST (works in captive portal WebViews)
+    const submitToMikroTik = (user: string, pass: string) => {
+        const form = document.createElement('form');
+        form.method = 'POST';
+        form.action = 'http://192.168.88.1/login';
+        
+        const uField = document.createElement('input');
+        uField.type = 'hidden'; uField.name = 'username'; uField.value = user;
+        form.appendChild(uField);
+        
+        const pField = document.createElement('input');
+        pField.type = 'hidden'; pField.name = 'password'; pField.value = pass;
+        form.appendChild(pField);
+        
+        const dField = document.createElement('input');
+        dField.type = 'hidden'; dField.name = 'dst'; dField.value = 'http://www.google.com';
+        form.appendChild(dField);
+        
+        document.body.appendChild(form);
+        form.submit();
+    };
+
     const handleVoucherLogin = async () => {
         if (!voucherCode.trim()) { toast.error('Enter voucher code'); return; }
         setIsProcessing(true);
@@ -163,13 +185,8 @@ export default function CaptivePortal() {
             const data = await res.json();
             if (res.ok && data.success) {
                 toast.success('Connecting to WiFi...');
-                // Redirect to MikroTik's local login page (browser IS on local network)
-                if (data.mikrotikLoginUrl) {
-                    window.location.href = data.mikrotikLoginUrl;
-                } else {
-                    // Fallback: try direct MikroTik login
-                    window.location.href = `http://192.168.88.1/login?username=${encodeURIComponent(data.username)}&password=${encodeURIComponent(data.password)}&dst=http://www.google.com`;
-                }
+                // POST to MikroTik's hotspot login (works in captive portal WebViews)
+                submitToMikroTik(data.username, data.password);
             } else { toast.error(data.message || 'Invalid voucher'); }
         } catch { toast.error('Connection error.'); }
         finally { setIsProcessing(false); }
@@ -187,11 +204,7 @@ export default function CaptivePortal() {
             const data = await res.json();
             if (res.ok && data.success) {
                 toast.success('Connecting to WiFi...');
-                if (data.mikrotikLoginUrl) {
-                    window.location.href = data.mikrotikLoginUrl;
-                } else {
-                    window.location.href = `http://192.168.88.1/login?username=${encodeURIComponent(username)}&password=${encodeURIComponent(password)}&dst=http://www.google.com`;
-                }
+                submitToMikroTik(data.username, data.password);
             } else { toast.error(data.message || 'Invalid credentials'); }
         } catch { toast.error('Connection error.'); }
         finally { setIsProcessing(false); }
@@ -494,9 +507,9 @@ export default function CaptivePortal() {
                         <div className="flex gap-3">
                             <button
                                 onClick={() => {
-                                    setVoucherCode(voucherResult.code);
                                     setShowSuccessModal(false);
-                                    setActiveTab('voucher');
+                                    toast.success('Connecting to WiFi...');
+                                    submitToMikroTik(voucherResult.code, voucherResult.password);
                                 }}
                                 className="portal-btn portal-btn-green flex-1 !py-3.5"
                             >

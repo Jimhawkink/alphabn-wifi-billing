@@ -1,0 +1,43 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AlphaBN WiFi</title>
+<script>
+// Check if we have login credentials in URL params
+var params = new URLSearchParams(window.location.search);
+var user = params.get('username');
+var pass = params.get('password');
+
+if (user && pass) {
+    // Auto-login: submit credentials to MikroTik hotspot
+    window.onload = function() {
+        document.getElementById('loginForm').submit();
+    };
+} else {
+    // No credentials - redirect to billing page
+    window.location.href = 'https://alphabn-wifi-billing.vercel.app' + window.location.search;
+}
+</script>
+</head>
+<body>
+<!-- Hidden auto-login form for MikroTik -->
+<form id="loginForm" method="post" action="$(link-login-only)">
+    <input type="hidden" name="username" value="" id="uname">
+    <input type="hidden" name="password" value="" id="upass">
+    <input type="hidden" name="dst" value="http://www.google.com">
+</form>
+<script>
+if (document.getElementById('uname')) {
+    var p = new URLSearchParams(window.location.search);
+    document.getElementById('uname').value = p.get('username') || '';
+    document.getElementById('upass').value = p.get('password') || '';
+    var d = p.get('dst');
+    if (d) {
+        document.querySelector('[name=dst]').value = d;
+    }
+}
+</script>
+<p style="text-align:center;margin-top:40px;font-family:sans-serif;color:#666;">Connecting...</p>
+</body>
+</html>
