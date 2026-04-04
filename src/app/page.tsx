@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef, useCallback } from 'react';
 import {
     FiWifi, FiPhone, FiSearch, FiX, FiShield, FiCheck,
     FiZap, FiGlobe, FiClock
@@ -46,6 +46,8 @@ export default function CaptivePortal() {
     const [macAddress, setMacAddress] = useState('');
     const [ipAddress, setIpAddress] = useState('');
     const [searchResult, setSearchResult] = useState<string | null>(null);
+    const [connectCountdown, setConnectCountdown] = useState(0);
+    const countdownRef = useRef<NodeJS.Timeout | null>(null);
 
     const businessName = process.env.NEXT_PUBLIC_BUSINESS_NAME || 'AlphaBN';
     const businessPhone = process.env.NEXT_PUBLIC_BUSINESS_PHONE || '0720316175';
@@ -106,6 +108,30 @@ export default function CaptivePortal() {
         }
     };
 
+    // Start auto-connect countdown after payment
+    const startAutoConnect = useCallback((code: string, pass: string) => {
+        // Clear any existing countdown
+        if (countdownRef.current) clearInterval(countdownRef.current);
+        setConnectCountdown(35);
+        countdownRef.current = setInterval(() => {
+            setConnectCountdown(prev => {
+                if (prev <= 1) {
+                    if (countdownRef.current) clearInterval(countdownRef.current);
+                    // Auto-connect!
+                    toast.success('Connecting to WiFi...');
+                    submitToMikroTik(code, pass);
+                    return 0;
+                }
+                return prev - 1;
+            });
+        }, 1000);
+    }, []);
+
+    // Cleanup countdown on unmount
+    useEffect(() => {
+        return () => { if (countdownRef.current) clearInterval(countdownRef.current); };
+    }, []);
+
     const pollPaymentStatus = async (paymentId: number) => {
         let attempts = 0;
         const check = async () => {
@@ -114,9 +140,13 @@ export default function CaptivePortal() {
                 const res = await fetch(`/api/mpesa/status?paymentId=${paymentId}`);
                 const data = await res.json();
                 if (data.status === 'completed') {
-                    setVoucherResult({ code: data.voucher?.code || '', password: data.voucher?.password || '' });
+                    const code = data.voucher?.code || '';
+                    const pass = data.voucher?.password || '';
+                    setVoucherResult({ code, password: pass });
                     setShowSuccessModal(true);
                     toast.success('Payment confirmed!');
+                    // Start auto-connect countdown (wait for MikroTik sync)
+                    startAutoConnect(code, pass);
                     return;
                 } else if (data.status === 'failed') {
                     toast.error('Payment failed or cancelled.');
@@ -489,7 +519,13 @@ export default function CaptivePortal() {
                         </div>
 
                         <h3 className="text-2xl font-bold text-white mb-1">Payment Successful!</h3>
-                        <p className="text-slate-400 text-sm mb-6">Your WiFi credentials are ready</p>
+                        {connectCountdown > 0 ? (
+                            <p className="text-cyan-400 text-sm mb-6 font-semibold">
+                                ⏳ Auto-connecting in <span className="text-2xl font-bold text-white">{connectCountdown}</span>s...
+                            </p>
+                        ) : (
+                            <p className="text-slate-400 text-sm mb-6">Your WiFi credentials are ready</p>
+                        )}
 
                         <div className="bg-white/5 rounded-2xl p-5 mb-5 border border-white/5 space-y-4">
                             <div>
@@ -507,16 +543,20 @@ export default function CaptivePortal() {
                         <div className="flex gap-3">
                             <button
                                 onClick={() => {
+                                    if (countdownRef.current) clearInterval(countdownRef.current);
                                     setShowSuccessModal(false);
                                     toast.success('Connecting to WiFi...');
                                     submitToMikroTik(voucherResult.code, voucherResult.password);
                                 }}
                                 className="portal-btn portal-btn-green flex-1 !py-3.5"
                             >
-                                ⚡ Connect Now
+                                ⚡ {connectCountdown > 0 ? `Connect Now (${connectCountdown}s)` : 'Connect Now'}
                             </button>
                             <button
-                                onClick={() => setShowSuccessModal(false)}
+                                onClick={() => {
+                                    if (countdownRef.current) clearInterval(countdownRef.current);
+                                    setShowSuccessModal(false);
+                                }}
                                 className="flex-1 py-3.5 bg-white/5 text-slate-300 rounded-xl font-semibold border border-white/10 hover:bg-white/10 transition-all"
                             >
                                 Close
