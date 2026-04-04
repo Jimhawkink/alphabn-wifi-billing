@@ -65,7 +65,10 @@ export default function PackagesPage() {
                         <div><label className="block text-gray-500 text-xs font-medium mb-1">Duration Label</label>
                             <input value={editPkg.duration_label || ''} onChange={(e) => setEditPkg({ ...editPkg, duration_label: e.target.value })} className={inputCls} placeholder="e.g. 3 HOURS" /></div>
                         <div><label className="block text-gray-500 text-xs font-medium mb-1">Duration (Hours)</label>
-                            <input type="number" value={editPkg.duration_hours || 0} onChange={(e) => setEditPkg({ ...editPkg, duration_hours: parseInt(e.target.value) })} className={inputCls} /></div>
+                            <input type="number" step="0.01" value={editPkg.duration_hours || 0} onChange={(e) => setEditPkg({ ...editPkg, duration_hours: parseFloat(e.target.value) })} className={inputCls} />
+                            <span className="text-xs text-gray-400 mt-1 block">Or enter minutes below</span></div>
+                        <div><label className="block text-gray-500 text-xs font-medium mb-1">Duration (Minutes) — auto-converts</label>
+                            <input type="number" value={Math.round((editPkg.duration_hours || 0) * 60)} onChange={(e) => setEditPkg({ ...editPkg, duration_hours: parseFloat(e.target.value) / 60 })} className={inputCls} placeholder="e.g. 10" /></div>
                         <div><label className="block text-gray-500 text-xs font-medium mb-1">Price (KSh)</label>
                             <input type="number" value={editPkg.price || 0} onChange={(e) => setEditPkg({ ...editPkg, price: parseInt(e.target.value) })} className={inputCls} /></div>
                         <div><label className="block text-gray-500 text-xs font-medium mb-1">MikroTik Profile</label>

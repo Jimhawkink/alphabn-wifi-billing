@@ -89,11 +89,16 @@ export async function POST(request: NextRequest) {
                             // Try to create MikroTik hotspot user
                             try {
                                 const { createHotspotUser } = await import('@/lib/mikrotik');
+                                // Convert decimal hours to HH:MM:SS
+                                const totalMinutes = Math.round(pkg.duration_hours * 60);
+                                const hrs = Math.floor(totalMinutes / 60);
+                                const mins = totalMinutes % 60;
+                                const limitStr = `${String(hrs).padStart(2, '0')}:${String(mins).padStart(2, '0')}:00`;
                                 await createHotspotUser(
                                     username,
                                     password,
                                     pkg.mikrotik_profile || 'default',
-                                    `${pkg.duration_hours}:00:00`
+                                    limitStr
                                 );
                                 console.log('MikroTik user created:', username);
                             } catch (mikrotikError) {
