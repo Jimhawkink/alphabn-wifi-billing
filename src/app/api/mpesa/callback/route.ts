@@ -94,8 +94,8 @@ export async function POST(request: NextRequest) {
                                 const hrs = Math.floor(totalMinutes / 60);
                                 const mins = totalMinutes % 60;
                                 const limitStr = `${String(hrs).padStart(2, '0')}:${String(mins).padStart(2, '0')}:00`;
-                                await createHotspotUser(
-                                    username,
+                            await createHotspotUser(
+                                    voucherCode,
                                     password,
                                     pkg.mikrotik_profile || 'default',
                                     limitStr

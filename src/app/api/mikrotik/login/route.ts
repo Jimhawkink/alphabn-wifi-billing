@@ -74,14 +74,14 @@ export async function POST(request: NextRequest) {
             }
 
             // Return credentials + MikroTik login URL
-            // The user's browser IS on the local network, so it CAN reach 192.168.88.1
+            // MikroTik users are created using the voucher CODE (not username)
             const mikrotikIp = process.env.MIKROTIK_HOST || '192.168.88.1';
-            const loginUrl = `http://${mikrotikIp}/login?username=${encodeURIComponent(voucher.username)}&password=${encodeURIComponent(voucher.password)}&dst=http://www.google.com`;
+            const loginUrl = `http://${mikrotikIp}/login?username=${encodeURIComponent(voucher.code)}&password=${encodeURIComponent(voucher.password)}&dst=http://www.google.com`;
 
             return NextResponse.json({
                 success: true,
                 message: 'Login successful! Connecting...',
-                username: voucher.username,
+                username: voucher.code,
                 password: voucher.password,
                 mikrotikLoginUrl: loginUrl,
             });
