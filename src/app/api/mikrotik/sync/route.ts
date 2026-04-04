@@ -36,7 +36,7 @@ export async function GET(req: NextRequest) {
         }
 
         // Get MAC addresses from payment records
-        const paymentIds = [...new Set(vouchers.map(v => v.payment_id).filter(Boolean))];
+        const paymentIds = Array.from(new Set(vouchers.map(v => v.payment_id).filter(Boolean)));
         let macMap: Record<number, string> = {};
         if (paymentIds.length > 0) {
             const { data: payments } = await supabase
