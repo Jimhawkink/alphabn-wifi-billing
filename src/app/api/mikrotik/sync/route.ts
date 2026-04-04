@@ -20,7 +20,7 @@ export async function GET(req: NextRequest) {
             .in('status', ['unused', 'active'])
             .eq('mikrotik_synced', false)
             .order('created_at', { ascending: true })
-            .limit(10);
+            .limit(50);
 
         if (error) {
             console.error('Sync query error:', error.message);
