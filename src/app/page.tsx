@@ -3,7 +3,7 @@
 import { useState, useEffect } from 'react';
 import {
     FiWifi, FiPhone, FiSearch, FiX, FiShield, FiCheck,
-    FiZap, FiGlobe, FiClock
+    FiClock
 } from 'react-icons/fi';
 import { HiOutlineSignal } from 'react-icons/hi2';
 import toast from 'react-hot-toast';
@@ -233,15 +233,10 @@ export default function CaptivePortal() {
                     )}
                 </div>
 
-                {/* ========== PAYMENT PROVIDERS ========== */}
-                <div className="glass w-full max-w-lg px-6 py-4 mb-5">
-                    <p className="text-center text-slate-500 text-[10px] font-bold uppercase tracking-[3px] mb-3">Powered By</p>
-                    <div className="flex items-center justify-center gap-2 flex-wrap">
-                        <span className="pay-chip bg-green-700/80"><FiZap size={12} /> EQUITY</span>
-                        <span className="pay-chip bg-green-600/80"><FiGlobe size={12} /> JENGA</span>
-                        <span className="pay-chip bg-red-600/80"><HiOutlineSignal size={12} /> M-PESA</span>
-                        <span className="pay-chip bg-blue-600/80">AIRTEL</span>
-                        <span className="pay-chip bg-blue-700/80">EQUITEL</span>
+                {/* ========== PAYMENT PROVIDER ========== */}
+                <div className="glass w-full max-w-lg px-6 py-3 mb-5">
+                    <div className="flex items-center justify-center gap-2">
+                        <span className="pay-chip bg-green-700/80"><HiOutlineSignal size={12} /> Pay via M-PESA</span>
                     </div>
                 </div>
 
@@ -276,30 +271,22 @@ export default function CaptivePortal() {
                 </div>
 
                 {/* ========== PACKAGE CARDS ========== */}
-                <div className="w-full max-w-lg mb-5">
+                <div className="w-full max-w-lg mb-5 px-1">
                     <p className="text-slate-400 text-xs font-bold tracking-[3px] uppercase text-center mb-4">
                         SELECT A PACKAGE
                     </p>
-                    <div className="space-y-3">
+                    <div className="grid grid-cols-2 gap-2.5">
                         {packages.map((pkg) => (
-                            <div key={pkg.id} className="pkg-card glass">
-                                <div className="flex items-center gap-3 flex-1 relative z-10">
-                                    <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-emerald-500/20 to-cyan-500/20 flex items-center justify-center border border-emerald-500/20">
-                                        <FiClock className="text-emerald-400" size={18} />
-                                    </div>
-                                    <div>
-                                        <p className="text-white font-semibold text-sm tracking-wide">{pkg.duration_label} UNLIMITED</p>
-                                        <p className="text-slate-400 text-xs">High speed internet</p>
-                                    </div>
+                            <div key={pkg.id} className="pkg-card glass flex flex-col items-center text-center p-4 cursor-pointer" onClick={() => handleBuy(pkg)}>
+                                <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-emerald-500/20 to-cyan-500/20 flex items-center justify-center border border-emerald-500/20 mb-2">
+                                    <FiClock className="text-emerald-400" size={18} />
                                 </div>
-                                <div className="flex items-center gap-4 relative z-10">
-                                    <div className="text-right">
-                                        <p className="pkg-price">KSh {pkg.price}</p>
-                                    </div>
-                                    <button onClick={() => handleBuy(pkg)} className="buy-btn">
-                                        BUY
-                                    </button>
-                                </div>
+                                <p className="text-white font-bold text-sm">{pkg.duration_label}</p>
+                                <p className="text-slate-400 text-[10px] mb-2">UNLIMITED</p>
+                                <p className="pkg-price text-lg">KSh {pkg.price}</p>
+                                <button onClick={(e) => { e.stopPropagation(); handleBuy(pkg); }} className="buy-btn mt-2 !px-5 !py-1.5 !text-xs">
+                                    BUY
+                                </button>
                             </div>
                         ))}
                     </div>
@@ -433,7 +420,7 @@ export default function CaptivePortal() {
                                     className="portal-input text-center text-lg font-mono tracking-wider"
                                     autoFocus
                                 />
-                                <p className="text-[11px] text-slate-600 mt-1.5 text-center">M-Pesa • Airtel Money • Equitel</p>
+                                <p className="text-[11px] text-slate-600 mt-1.5 text-center">M-Pesa STK Push</p>
                             </div>
 
                             <button
