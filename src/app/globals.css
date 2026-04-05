@@ -818,3 +818,9 @@ body {
     50% { transform: translateX(100%); }
     100% { transform: translateX(100%); }
 }
+
+/* Emerald-gold gradient sweep for pay bar */
+@keyframes rainbowSlide {
+    0% { background-position: 0% 50%; }
+    100% { background-position: 200% 50%; }
+}

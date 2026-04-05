@@ -525,39 +525,55 @@ export default function CaptivePortal() {
 
             {/* ========== PREMIUM PAYMENT MODAL ========== */}
             {showPaymentModal && selectedPackage && (
-                <div className="fixed inset-0 z-50 flex items-center justify-center p-4" style={{ background: 'rgba(0,0,0,0.7)', backdropFilter: 'blur(12px)' }} onClick={() => !isProcessing && setShowPaymentModal(false)}>
-                    <div className="relative w-full max-w-md rounded-3xl overflow-hidden" onClick={(e) => e.stopPropagation()} style={{ background: 'linear-gradient(145deg, rgba(15,23,42,0.98) 0%, rgba(10,15,30,0.99) 100%)', border: '1px solid rgba(255,255,255,0.08)', boxShadow: '0 25px 60px rgba(0,0,0,0.5), 0 0 80px rgba(16,185,129,0.08)' }}>
-                        {/* Decorative top gradient bar */}
-                        <div className="h-1 w-full bg-gradient-to-r from-emerald-500 via-cyan-500 to-blue-500" />
+                <div className="fixed inset-0 z-50 flex items-center justify-center p-4" style={{ background: 'rgba(0,0,0,0.8)', backdropFilter: 'blur(16px)' }} onClick={() => !isProcessing && setShowPaymentModal(false)}>
+                    <div className="relative w-full max-w-md rounded-3xl overflow-hidden" onClick={(e) => e.stopPropagation()} style={{ background: 'linear-gradient(160deg, #0d1117 0%, #080c14 100%)', border: '1px solid rgba(16,185,129,0.15)', boxShadow: '0 30px 80px rgba(0,0,0,0.7), 0 0 80px rgba(16,185,129,0.1)' }}>
+                        
+                        {/* Bright emerald-gold top bar */}
+                        <div className="h-1.5 w-full" style={{ background: 'linear-gradient(90deg, #10b981, #34d399, #fbbf24, #f59e0b, #10b981)', backgroundSize: '200% 100%', animation: 'rainbowSlide 4s linear infinite' }} />
+                        
+                        {/* Floating emerald + gold glow orbs */}
+                        <div className="absolute top-8 left-4 w-36 h-36 rounded-full blur-3xl pointer-events-none" style={{ background: 'rgba(16,185,129,0.12)' }} />
+                        <div className="absolute top-16 right-2 w-32 h-32 rounded-full blur-3xl pointer-events-none" style={{ background: 'rgba(251,191,36,0.08)' }} />
+                        <div className="absolute bottom-8 left-1/3 w-28 h-28 rounded-full blur-3xl pointer-events-none" style={{ background: 'rgba(16,185,129,0.08)' }} />
                         
                         {/* Close button */}
-                        <button onClick={() => !isProcessing && setShowPaymentModal(false)} className="absolute top-4 right-4 w-8 h-8 rounded-full bg-white/5 hover:bg-white/10 flex items-center justify-center text-slate-400 hover:text-white transition-all z-10">
+                        <button onClick={() => !isProcessing && setShowPaymentModal(false)} className="absolute top-5 right-5 w-9 h-9 rounded-full flex items-center justify-center text-slate-400 hover:text-white transition-all z-20 hover:rotate-90 duration-300" style={{ background: 'rgba(255,255,255,0.06)', border: '1px solid rgba(255,255,255,0.08)' }}>
                             <FiX size={16} />
                         </button>
 
-                        <div className="p-7">
-                            {/* Header with animated icon */}
-                            <div className="text-center mb-6">
-                                <div className="relative w-20 h-20 mx-auto mb-4">
-                                    <div className="absolute inset-0 rounded-2xl bg-gradient-to-br from-emerald-500/20 to-cyan-500/20 animate-pulse" style={{ animationDuration: '2s' }} />
-                                    <div className="relative w-20 h-20 rounded-2xl bg-gradient-to-br from-emerald-400 via-cyan-500 to-blue-500 flex items-center justify-center shadow-2xl" style={{ boxShadow: '0 8px 30px rgba(16,185,129,0.35)' }}>
-                                        <FiWifi className="text-white" size={32} />
+                        <div className="p-8 relative z-10">
+                            {/* Animated WiFi icon - emerald/gold glow */}
+                            <div className="text-center mb-7">
+                                <div className="relative w-24 h-24 mx-auto mb-5">
+                                    <div className="absolute inset-[-12px] rounded-3xl animate-pulse" style={{ background: 'linear-gradient(135deg, rgba(16,185,129,0.2), rgba(251,191,36,0.15))', animationDuration: '2s' }} />
+                                    <div className="absolute inset-[-6px] rounded-2xl animate-pulse" style={{ background: 'linear-gradient(135deg, rgba(52,211,153,0.12), rgba(245,158,11,0.08))', animationDuration: '2.5s', animationDelay: '0.5s' }} />
+                                    <div className="relative w-24 h-24 rounded-2xl flex items-center justify-center" style={{ background: 'linear-gradient(135deg, #10b981 0%, #059669 50%, #047857 100%)', boxShadow: '0 10px 40px rgba(16,185,129,0.5), 0 0 50px rgba(16,185,129,0.2)' }}>
+                                        <FiWifi className="text-white" size={38} />
                                     </div>
                                 </div>
-                                <h3 className="text-2xl font-extrabold text-white mb-1" style={{ fontFamily: "'Space Grotesk', sans-serif" }}>Complete Purchase</h3>
-                                <p className="text-slate-400 text-xs">Secure payment via M-Pesa</p>
+                                <h3 className="text-2xl font-extrabold mb-1" style={{ fontFamily: "'Space Grotesk', sans-serif", background: 'linear-gradient(135deg, #34d399, #fbbf24)', WebkitBackgroundClip: 'text', WebkitTextFillColor: 'transparent' }}>
+                                    Complete Purchase
+                                </h3>
+                                <p className="text-slate-400 text-xs tracking-wider">Secure payment via M-Pesa</p>
                             </div>
 
-                            {/* Package summary card */}
-                            <div className="relative rounded-2xl p-5 mb-6 overflow-hidden" style={{ background: 'linear-gradient(135deg, rgba(16,185,129,0.08) 0%, rgba(6,182,212,0.08) 50%, rgba(59,130,246,0.08) 100%)', border: '1px solid rgba(16,185,129,0.15)' }}>
-                                <div className="absolute top-0 right-0 w-24 h-24 bg-emerald-500/5 rounded-full blur-2xl" />
+                            {/* Package summary - emerald/gold card */}
+                            <div className="relative rounded-2xl p-5 mb-6 overflow-hidden" style={{ background: 'linear-gradient(135deg, rgba(16,185,129,0.1), rgba(251,191,36,0.06))', border: '1px solid rgba(16,185,129,0.2)', boxShadow: 'inset 0 0 30px rgba(16,185,129,0.04)' }}>
+                                <div className="absolute top-0 right-0 w-20 h-20 rounded-full blur-2xl" style={{ background: 'rgba(251,191,36,0.08)' }} />
                                 <div className="flex items-center justify-between relative z-10">
                                     <div>
-                                        <p className="text-emerald-400 font-bold text-sm tracking-wide">{selectedPackage.duration_label}</p>
-                                        <p className="text-slate-500 text-[10px] mt-0.5 flex items-center gap-1"><FiZap size={9} /> {selectedPackage.speed_limit || 'Unlimited'} • UNLIMITED DATA</p>
+                                        <p className="font-extrabold text-base tracking-wide" style={{ color: '#34d399' }}>
+                                            {selectedPackage.duration_label}
+                                        </p>
+                                        <div className="flex items-center gap-2 mt-1.5">
+                                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-bold" style={{ background: 'rgba(251,191,36,0.12)', color: '#fbbf24', border: '1px solid rgba(251,191,36,0.2)' }}>
+                                                <FiZap size={8} /> {selectedPackage.speed_limit || 'Fast'}
+                                            </span>
+                                            <span className="text-[10px] font-bold" style={{ color: '#34d399' }}>UNLIMITED</span>
+                                        </div>
                                     </div>
                                     <div className="text-right">
-                                        <p className="text-3xl font-extrabold" style={{ fontFamily: "'Space Grotesk', sans-serif", background: 'linear-gradient(135deg, #10b981, #06b6d4)', WebkitBackgroundClip: 'text', WebkitTextFillColor: 'transparent' }}>
+                                        <p className="text-4xl font-black" style={{ fontFamily: "'Space Grotesk', sans-serif", background: 'linear-gradient(135deg, #fbbf24, #f59e0b)', WebkitBackgroundClip: 'text', WebkitTextFillColor: 'transparent', filter: 'drop-shadow(0 0 15px rgba(251,191,36,0.3))' }}>
                                             KSh {selectedPackage.price}
                                         </p>
                                     </div>
@@ -565,42 +581,59 @@ export default function CaptivePortal() {
                             </div>
 
                             {/* Phone input */}
-                            <div className="mb-5">
-                                <label className="flex items-center gap-1.5 text-slate-400 text-[11px] font-bold uppercase tracking-wider mb-2.5">
+                            <div className="mb-6">
+                                <label className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider mb-2.5" style={{ color: '#fbbf24' }}>
                                     <FiPhone size={11} /> M-Pesa Phone Number
                                 </label>
                                 <div className="relative">
-                                    <div className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-500 text-sm font-mono font-bold">+254</div>
+                                    <div className="absolute left-4 top-1/2 -translate-y-1/2 font-mono font-bold text-sm" style={{ color: '#34d399' }}>+254</div>
                                     <input
                                         type="tel"
                                         value={phoneNumber}
                                         onChange={(e) => setPhoneNumber(e.target.value.replace(/\D/g, ''))}
                                         placeholder="7XXXXXXXX"
                                         maxLength={12}
-                                        className="w-full bg-white/[0.04] border border-white/[0.08] rounded-xl pl-16 pr-4 py-4 text-white text-lg font-mono tracking-wider outline-none focus:border-emerald-500/40 focus:ring-2 focus:ring-emerald-500/10 transition-all placeholder:text-slate-700"
+                                        className="w-full rounded-xl pl-16 pr-4 py-4 text-white text-lg font-mono tracking-wider outline-none transition-all placeholder:text-slate-700"
+                                        style={{ background: 'rgba(255,255,255,0.04)', border: '1.5px solid rgba(16,185,129,0.2)' }}
+                                        onFocus={(e) => { e.target.style.borderColor = 'rgba(16,185,129,0.5)'; e.target.style.boxShadow = '0 0 20px rgba(16,185,129,0.1)'; }}
+                                        onBlur={(e) => { e.target.style.borderColor = 'rgba(16,185,129,0.2)'; e.target.style.boxShadow = 'none'; }}
                                         autoFocus
                                     />
                                 </div>
                             </div>
 
-                            {/* Pay button */}
+                            {/* Bold PAY button - emerald to gold */}
                             <button
                                 onClick={handlePayment}
                                 disabled={isProcessing}
-                                className="w-full py-4 rounded-xl font-bold text-base text-white flex items-center justify-center gap-2.5 transition-all disabled:opacity-60 hover:shadow-xl active:scale-[0.98]" 
-                                style={{ background: isProcessing ? 'rgba(100,100,100,0.3)' : 'linear-gradient(135deg, #10b981 0%, #06b6d4 50%, #3b82f6 100%)', boxShadow: isProcessing ? 'none' : '0 8px 25px rgba(16,185,129,0.3)' }}
+                                className="w-full rounded-xl font-extrabold text-lg text-white flex items-center justify-center gap-3 transition-all disabled:opacity-50 active:scale-[0.97] hover:scale-[1.01]"
+                                style={{ 
+                                    padding: '18px',
+                                    background: isProcessing ? 'rgba(100,100,100,0.3)' : 'linear-gradient(135deg, #10b981 0%, #059669 50%, #047857 100%)',
+                                    boxShadow: isProcessing ? 'none' : '0 10px 35px rgba(16,185,129,0.35), 0 0 50px rgba(16,185,129,0.1)',
+                                    letterSpacing: '0.5px',
+                                }}
                             >
                                 {isProcessing ? (
-                                    <><div className="w-5 h-5 border-2 border-white/30 border-t-white rounded-full animate-spin" /> Processing...</>
+                                    <><div className="w-6 h-6 border-2 border-white/30 border-t-white rounded-full animate-spin" /> Processing...</>
                                 ) : (
-                                    <><FiCheck size={18} /> Pay KSh {selectedPackage.price}</>
+                                    <><FiCheck size={20} /> PAY KSh {selectedPackage.price}</>
                                 )}
                             </button>
 
-                            {/* Security note */}
-                            <div className="flex items-center justify-center gap-2 mt-4">
-                                <FiShield className="text-emerald-500/50" size={11} />
-                                <p className="text-[10px] text-slate-600">A secure STK push prompt will be sent to your phone</p>
+                            {/* Trust badges */}
+                            <div className="flex items-center justify-center gap-5 mt-5">
+                                <div className="flex items-center gap-1.5 text-[10px] font-bold" style={{ color: '#34d399' }}>
+                                    <FiShield size={10} /> Encrypted
+                                </div>
+                                <div className="w-1 h-1 rounded-full" style={{ background: '#fbbf24' }} />
+                                <div className="flex items-center gap-1.5 text-[10px] font-bold" style={{ color: '#fbbf24' }}>
+                                    <FiZap size={10} /> Instant
+                                </div>
+                                <div className="w-1 h-1 rounded-full" style={{ background: '#34d399' }} />
+                                <div className="flex items-center gap-1.5 text-[10px] font-bold" style={{ color: '#34d399' }}>
+                                    <FiWifi size={10} /> Auto-Connect
+                                </div>
                             </div>
                         </div>
                     </div>
