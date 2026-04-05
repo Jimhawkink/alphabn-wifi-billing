@@ -332,30 +332,53 @@ export default function CaptivePortal() {
                 {/* ========== PACKAGE CARDS ========== */}
                 <div className="w-full max-w-lg mb-5">
                     <p className="text-slate-400 text-xs font-bold tracking-[3px] uppercase text-center mb-4">
-                        SELECT A PACKAGE
+                        ⚡ SELECT YOUR PLAN
                     </p>
                     <div className="space-y-3">
-                        {packages.map((pkg) => (
-                            <div key={pkg.id} className="pkg-card glass">
-                                <div className="flex items-center gap-3 flex-1 relative z-10">
-                                    <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-emerald-500/20 to-cyan-500/20 flex items-center justify-center border border-emerald-500/20">
-                                        <FiClock className="text-emerald-400" size={18} />
+                        {packages.map((pkg, idx) => {
+                            const colors = [
+                                { bg: 'from-emerald-500/15 to-teal-600/10', border: 'hover:border-emerald-500/40', icon: 'from-emerald-500 to-teal-500', text: 'text-emerald-400', badge: 'bg-emerald-500/15 text-emerald-400 border-emerald-500/20' },
+                                { bg: 'from-cyan-500/15 to-blue-600/10', border: 'hover:border-cyan-500/40', icon: 'from-cyan-500 to-blue-500', text: 'text-cyan-400', badge: 'bg-cyan-500/15 text-cyan-400 border-cyan-500/20' },
+                                { bg: 'from-blue-500/15 to-indigo-600/10', border: 'hover:border-blue-500/40', icon: 'from-blue-500 to-indigo-500', text: 'text-blue-400', badge: 'bg-blue-500/15 text-blue-400 border-blue-500/20' },
+                                { bg: 'from-violet-500/15 to-purple-600/10', border: 'hover:border-violet-500/40', icon: 'from-violet-500 to-purple-500', text: 'text-violet-400', badge: 'bg-violet-500/15 text-violet-400 border-violet-500/20' },
+                                { bg: 'from-amber-500/15 to-orange-600/10', border: 'hover:border-amber-500/40', icon: 'from-amber-500 to-orange-500', text: 'text-amber-400', badge: 'bg-amber-500/15 text-amber-400 border-amber-500/20' },
+                                { bg: 'from-rose-500/15 to-pink-600/10', border: 'hover:border-rose-500/40', icon: 'from-rose-500 to-pink-500', text: 'text-rose-400', badge: 'bg-rose-500/15 text-rose-400 border-rose-500/20' },
+                            ];
+                            const c = colors[idx % colors.length];
+                            return (
+                                <div key={pkg.id} className={`relative rounded-2xl p-4 flex items-center justify-between cursor-pointer transition-all duration-300 overflow-hidden border border-white/[0.06] bg-gradient-to-r ${c.bg} ${c.border} hover:translate-y-[-2px] hover:shadow-xl group`}
+                                    onClick={() => handleBuy(pkg)}>
+                                    {/* Shimmer effect */}
+                                    <div className="absolute inset-0 opacity-0 group-hover:opacity-100 transition-opacity duration-500" style={{background: 'linear-gradient(105deg, transparent 40%, rgba(255,255,255,0.03) 45%, rgba(255,255,255,0.05) 50%, rgba(255,255,255,0.03) 55%, transparent 60%)'}} />
+                                    
+                                    <div className="flex items-center gap-3 flex-1 relative z-10">
+                                        <div className={`w-12 h-12 rounded-xl bg-gradient-to-br ${c.icon} flex items-center justify-center shadow-lg`}
+                                            style={{boxShadow: '0 4px 15px rgba(0,0,0,0.3)'}}>
+                                            <FiWifi className="text-white" size={20} />
+                                        </div>
+                                        <div>
+                                            <p className="text-white font-bold text-[15px] tracking-wide">{pkg.duration_label}</p>
+                                            <div className="flex items-center gap-2 mt-0.5">
+                                                <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-bold border ${c.badge}`}>
+                                                    <FiZap size={9} /> {pkg.speed_limit || 'Fast'}
+                                                </span>
+                                                <span className="text-slate-500 text-[10px] font-medium">UNLIMITED</span>
+                                            </div>
+                                        </div>
                                     </div>
-                                    <div>
-                                        <p className="text-white font-semibold text-sm tracking-wide">{pkg.duration_label} UNLIMITED</p>
-                                        <p className="text-cyan-400/80 text-xs font-bold">⚡ {pkg.speed_limit || 'High speed'}</p>
+                                    <div className="flex items-center gap-3 relative z-10">
+                                        <div className="text-right">
+                                            <p className={`font-bold text-xl ${c.text}`} style={{fontFamily: "'Space Grotesk', sans-serif", textShadow: '0 0 20px rgba(0,0,0,0.3)'}}>
+                                                KSh {pkg.price}
+                                            </p>
+                                        </div>
+                                        <button className={`bg-gradient-to-r ${c.icon} text-white border-none rounded-xl px-5 py-2.5 font-bold text-xs cursor-pointer transition-all uppercase tracking-wider shadow-lg hover:shadow-xl hover:scale-105`}>
+                                            BUY
+                                        </button>
                                     </div>
                                 </div>
-                                <div className="flex items-center gap-4 relative z-10">
-                                    <div className="text-right">
-                                        <p className="pkg-price">KSh {pkg.price}</p>
-                                    </div>
-                                    <button onClick={() => handleBuy(pkg)} className="buy-btn">
-                                        BUY
-                                    </button>
-                                </div>
-                            </div>
-                        ))}
+                            );
+                        })}
                     </div>
                 </div>
 
