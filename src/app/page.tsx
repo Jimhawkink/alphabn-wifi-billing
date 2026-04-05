@@ -469,7 +469,12 @@ export default function CaptivePortal() {
 
                                 {foundVouchers.length > 0 && (
                                     <div className="space-y-2">
-                                        <p className="text-[10px] text-slate-500 uppercase tracking-[2px] font-bold">Found {foundVouchers.length} voucher(s):</p>
+                                        <div className="flex items-center justify-between">
+                                            <p className="text-[10px] text-slate-500 uppercase tracking-[2px] font-bold">Found {foundVouchers.length} voucher(s):</p>
+                                            <button onClick={() => { setFoundVouchers([]); setPhoneSearch(''); }} className="text-[10px] text-red-400 hover:text-red-300 font-bold uppercase tracking-wider flex items-center gap-1 transition-colors">
+                                                <FiX size={10} /> Clear
+                                            </button>
+                                        </div>
                                         {foundVouchers.map((v) => (
                                             <button
                                                 key={v.id}
@@ -518,62 +523,85 @@ export default function CaptivePortal() {
                 </div>
             </div>
 
-            {/* ========== PAYMENT MODAL ========== */}
+            {/* ========== PREMIUM PAYMENT MODAL ========== */}
             {showPaymentModal && selectedPackage && (
-                <div className="modal-overlay" onClick={() => !isProcessing && setShowPaymentModal(false)}>
-                    <div className="modal-card glass p-7" onClick={(e) => e.stopPropagation()}>
-                        <button
-                            onClick={() => !isProcessing && setShowPaymentModal(false)}
-                            className="absolute top-5 right-5 text-slate-500 hover:text-white transition-colors"
-                        >
-                            <FiX size={20} />
+                <div className="fixed inset-0 z-50 flex items-center justify-center p-4" style={{ background: 'rgba(0,0,0,0.7)', backdropFilter: 'blur(12px)' }} onClick={() => !isProcessing && setShowPaymentModal(false)}>
+                    <div className="relative w-full max-w-md rounded-3xl overflow-hidden" onClick={(e) => e.stopPropagation()} style={{ background: 'linear-gradient(145deg, rgba(15,23,42,0.98) 0%, rgba(10,15,30,0.99) 100%)', border: '1px solid rgba(255,255,255,0.08)', boxShadow: '0 25px 60px rgba(0,0,0,0.5), 0 0 80px rgba(16,185,129,0.08)' }}>
+                        {/* Decorative top gradient bar */}
+                        <div className="h-1 w-full bg-gradient-to-r from-emerald-500 via-cyan-500 to-blue-500" />
+                        
+                        {/* Close button */}
+                        <button onClick={() => !isProcessing && setShowPaymentModal(false)} className="absolute top-4 right-4 w-8 h-8 rounded-full bg-white/5 hover:bg-white/10 flex items-center justify-center text-slate-400 hover:text-white transition-all z-10">
+                            <FiX size={16} />
                         </button>
 
-                        <div className="text-center mb-6">
-                            <div className="w-16 h-16 bg-gradient-to-br from-emerald-500 to-cyan-500 rounded-2xl flex items-center justify-center mx-auto mb-4" style={{ boxShadow: '0 0 30px rgba(16,185,129,0.3)' }}>
-                                <FiWifi className="text-white text-2xl" />
+                        <div className="p-7">
+                            {/* Header with animated icon */}
+                            <div className="text-center mb-6">
+                                <div className="relative w-20 h-20 mx-auto mb-4">
+                                    <div className="absolute inset-0 rounded-2xl bg-gradient-to-br from-emerald-500/20 to-cyan-500/20 animate-pulse" style={{ animationDuration: '2s' }} />
+                                    <div className="relative w-20 h-20 rounded-2xl bg-gradient-to-br from-emerald-400 via-cyan-500 to-blue-500 flex items-center justify-center shadow-2xl" style={{ boxShadow: '0 8px 30px rgba(16,185,129,0.35)' }}>
+                                        <FiWifi className="text-white" size={32} />
+                                    </div>
+                                </div>
+                                <h3 className="text-2xl font-extrabold text-white mb-1" style={{ fontFamily: "'Space Grotesk', sans-serif" }}>Complete Purchase</h3>
+                                <p className="text-slate-400 text-xs">Secure payment via M-Pesa</p>
                             </div>
-                            <h3 className="text-xl font-bold text-white">Complete Purchase</h3>
-                            <div className="mt-4 bg-gradient-to-br from-emerald-500/10 to-cyan-500/10 border border-emerald-500/15 p-4 rounded-2xl">
-                                <p className="text-emerald-400 font-semibold text-sm">{selectedPackage.duration_label} UNLIMITED</p>
-                                <p className="text-4xl font-bold glow-text mt-1" style={{ fontFamily: 'Space Grotesk' }}>
-                                    KSh {selectedPackage.price}
-                                </p>
-                            </div>
-                        </div>
 
-                        <div className="space-y-4">
-                            <div>
-                                <label className="block text-slate-400 text-xs font-semibold uppercase tracking-wider mb-2">
-                                    <FiPhone className="inline mr-1.5" size={12} /> Phone Number
+                            {/* Package summary card */}
+                            <div className="relative rounded-2xl p-5 mb-6 overflow-hidden" style={{ background: 'linear-gradient(135deg, rgba(16,185,129,0.08) 0%, rgba(6,182,212,0.08) 50%, rgba(59,130,246,0.08) 100%)', border: '1px solid rgba(16,185,129,0.15)' }}>
+                                <div className="absolute top-0 right-0 w-24 h-24 bg-emerald-500/5 rounded-full blur-2xl" />
+                                <div className="flex items-center justify-between relative z-10">
+                                    <div>
+                                        <p className="text-emerald-400 font-bold text-sm tracking-wide">{selectedPackage.duration_label}</p>
+                                        <p className="text-slate-500 text-[10px] mt-0.5 flex items-center gap-1"><FiZap size={9} /> {selectedPackage.speed_limit || 'Unlimited'} • UNLIMITED DATA</p>
+                                    </div>
+                                    <div className="text-right">
+                                        <p className="text-3xl font-extrabold" style={{ fontFamily: "'Space Grotesk', sans-serif", background: 'linear-gradient(135deg, #10b981, #06b6d4)', WebkitBackgroundClip: 'text', WebkitTextFillColor: 'transparent' }}>
+                                            KSh {selectedPackage.price}
+                                        </p>
+                                    </div>
+                                </div>
+                            </div>
+
+                            {/* Phone input */}
+                            <div className="mb-5">
+                                <label className="flex items-center gap-1.5 text-slate-400 text-[11px] font-bold uppercase tracking-wider mb-2.5">
+                                    <FiPhone size={11} /> M-Pesa Phone Number
                                 </label>
-                                <input
-                                    type="tel"
-                                    value={phoneNumber}
-                                    onChange={(e) => setPhoneNumber(e.target.value.replace(/\D/g, ''))}
-                                    placeholder="07XXXXXXXX"
-                                    maxLength={12}
-                                    className="portal-input text-center text-lg font-mono tracking-wider"
-                                    autoFocus
-                                />
-                                <p className="text-[11px] text-slate-600 mt-1.5 text-center">M-Pesa STK Push</p>
+                                <div className="relative">
+                                    <div className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-500 text-sm font-mono font-bold">+254</div>
+                                    <input
+                                        type="tel"
+                                        value={phoneNumber}
+                                        onChange={(e) => setPhoneNumber(e.target.value.replace(/\D/g, ''))}
+                                        placeholder="7XXXXXXXX"
+                                        maxLength={12}
+                                        className="w-full bg-white/[0.04] border border-white/[0.08] rounded-xl pl-16 pr-4 py-4 text-white text-lg font-mono tracking-wider outline-none focus:border-emerald-500/40 focus:ring-2 focus:ring-emerald-500/10 transition-all placeholder:text-slate-700"
+                                        autoFocus
+                                    />
+                                </div>
                             </div>
 
+                            {/* Pay button */}
                             <button
                                 onClick={handlePayment}
                                 disabled={isProcessing}
-                                className="portal-btn portal-btn-green flex items-center justify-center gap-2 !py-4 !text-base"
+                                className="w-full py-4 rounded-xl font-bold text-base text-white flex items-center justify-center gap-2.5 transition-all disabled:opacity-60 hover:shadow-xl active:scale-[0.98]" 
+                                style={{ background: isProcessing ? 'rgba(100,100,100,0.3)' : 'linear-gradient(135deg, #10b981 0%, #06b6d4 50%, #3b82f6 100%)', boxShadow: isProcessing ? 'none' : '0 8px 25px rgba(16,185,129,0.3)' }}
                             >
                                 {isProcessing ? (
-                                    <><div className="spinner !w-5 !h-5 !border-white !border-t-transparent" /> Processing...</>
+                                    <><div className="w-5 h-5 border-2 border-white/30 border-t-white rounded-full animate-spin" /> Processing...</>
                                 ) : (
-                                    <><FiCheck /> Pay KSh {selectedPackage.price}</>
+                                    <><FiCheck size={18} /> Pay KSh {selectedPackage.price}</>
                                 )}
                             </button>
 
-                            <p className="text-center text-[11px] text-slate-600">
-                                A payment prompt will be sent to your phone
-                            </p>
+                            {/* Security note */}
+                            <div className="flex items-center justify-center gap-2 mt-4">
+                                <FiShield className="text-emerald-500/50" size={11} />
+                                <p className="text-[10px] text-slate-600">A secure STK push prompt will be sent to your phone</p>
+                            </div>
                         </div>
                     </div>
                 </div>
