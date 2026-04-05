@@ -195,6 +195,8 @@ export interface WifiVoucher {
     activated_at?: string;
     expires_at?: string;
     created_by?: string;
+    phone_number?: string;
+    wifi_payments?: { phone_number: string } | null;
 }
 
 export async function createWifiVoucher(voucher: {
@@ -252,14 +254,18 @@ export async function activateVoucher(id: number, durationHours: number) {
 export async function getWifiVouchers(status?: string) {
     let query = supabase
         .from('wifi_vouchers')
-        .select('*')
+        .select('*, wifi_payments(phone_number)')
         .order('created_at', { ascending: false });
 
     if (status) query = query.eq('status', status);
 
     const { data, error } = await query;
     if (error) throw error;
-    return data as WifiVoucher[];
+    // Flatten phone_number from the join
+    return (data || []).map((v: any) => ({
+        ...v,
+        phone_number: v.wifi_payments?.phone_number || '',
+    })) as WifiVoucher[];
 }
 
 export async function generateBulkVouchers(

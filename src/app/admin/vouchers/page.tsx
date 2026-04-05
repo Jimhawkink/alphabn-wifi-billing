@@ -103,22 +103,24 @@ export default function VouchersPage() {
                     <div className="overflow-x-auto">
                         <table className="w-full">
                             <thead><tr className="bg-gray-50">
-                                <th className="text-left px-6 py-3 text-xs font-semibold text-gray-500 uppercase tracking-wider">Code</th>
-                                <th className="text-left px-6 py-3 text-xs font-semibold text-gray-500 uppercase tracking-wider">Password</th>
-                                <th className="text-left px-6 py-3 text-xs font-semibold text-gray-500 uppercase tracking-wider">Package</th>
-                                <th className="text-left px-6 py-3 text-xs font-semibold text-gray-500 uppercase tracking-wider">Status</th>
-                                <th className="text-left px-6 py-3 text-xs font-semibold text-gray-500 uppercase tracking-wider">Created</th>
-                                <th className="text-left px-6 py-3 text-xs font-semibold text-gray-500 uppercase tracking-wider">Actions</th>
+                                <th className="text-left px-5 py-3 text-xs font-semibold text-gray-500 uppercase tracking-wider">Code</th>
+                                <th className="text-left px-5 py-3 text-xs font-semibold text-gray-500 uppercase tracking-wider">Password</th>
+                                <th className="text-left px-5 py-3 text-xs font-semibold text-gray-500 uppercase tracking-wider">Package</th>
+                                <th className="text-left px-5 py-3 text-xs font-semibold text-gray-500 uppercase tracking-wider">Phone</th>
+                                <th className="text-left px-5 py-3 text-xs font-semibold text-gray-500 uppercase tracking-wider">Status</th>
+                                <th className="text-left px-5 py-3 text-xs font-semibold text-gray-500 uppercase tracking-wider">Created</th>
+                                <th className="text-left px-5 py-3 text-xs font-semibold text-gray-500 uppercase tracking-wider">Actions</th>
                             </tr></thead>
                             <tbody className="divide-y divide-gray-100">
                                 {filtered.map((v) => (
                                     <tr key={v.id} className="hover:bg-gray-50 transition-colors">
-                                        <td className="px-6 py-4 font-mono font-bold text-emerald-600 tracking-wider">{v.code}</td>
-                                        <td className="px-6 py-4 font-mono text-sm text-gray-700">{v.password}</td>
-                                        <td className="px-6 py-4 text-sm text-gray-600">{v.package_name}</td>
-                                        <td className="px-6 py-4"><span className={`inline-flex items-center px-2.5 py-1 rounded-full text-xs font-semibold ${v.status === 'unused' ? 'bg-blue-50 text-blue-700 border border-blue-200' : v.status === 'active' ? 'bg-emerald-50 text-emerald-700 border border-emerald-200' : 'bg-red-50 text-red-700 border border-red-200'}`}>{v.status}</span></td>
-                                        <td className="px-6 py-4 text-xs text-gray-400">{new Date(v.created_at).toLocaleDateString('en-KE')}</td>
-                                        <td className="px-6 py-4">
+                                        <td className="px-5 py-4 font-mono font-bold text-emerald-600 tracking-wider text-sm">{v.code}</td>
+                                        <td className="px-5 py-4 font-mono text-sm text-gray-700">{v.password}</td>
+                                        <td className="px-5 py-4 text-sm text-gray-600">{v.package_name}</td>
+                                        <td className="px-5 py-4 text-sm font-mono text-gray-600">{v.phone_number || <span className="text-gray-300 italic text-xs">—</span>}</td>
+                                        <td className="px-5 py-4"><span className={`inline-flex items-center px-2.5 py-1 rounded-full text-xs font-semibold ${v.status === 'unused' ? 'bg-blue-50 text-blue-700 border border-blue-200' : v.status === 'active' ? 'bg-emerald-50 text-emerald-700 border border-emerald-200' : 'bg-red-50 text-red-700 border border-red-200'}`}>{v.status}</span></td>
+                                        <td className="px-5 py-4 text-xs text-gray-400">{new Date(v.created_at).toLocaleDateString('en-KE')}</td>
+                                        <td className="px-5 py-4">
                                             <button onClick={() => copyVoucher(v.code, v.password)} className="flex items-center gap-1 px-3 py-1.5 bg-blue-50 text-blue-600 rounded-lg text-xs hover:bg-blue-100 border border-blue-100 transition-all">
                                                 <FiCopy size={12} /> Copy
                                             </button>

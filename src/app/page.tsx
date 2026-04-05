@@ -260,73 +260,81 @@ export default function CaptivePortal() {
             {/* Content */}
             <div className="portal-content">
 
-                {/* ========== HERO HEADER ========== */}
-                <div className="glass w-full max-w-lg px-7 py-8 mb-5 text-center">
-                    {/* WiFi icon with animated pulse ring */}
-                    <div className="relative w-20 h-20 mx-auto mb-4">
-                        <div className="absolute inset-0 rounded-full bg-gradient-to-br from-emerald-500/30 to-cyan-500/30 animate-ping" style={{ animationDuration: '2s' }} />
-                        <div className="relative w-20 h-20 rounded-full bg-gradient-to-br from-emerald-500 to-cyan-500 flex items-center justify-center shadow-lg" style={{ boxShadow: '0 0 40px rgba(16,185,129,0.35)' }}>
-                            <FiWifi className="text-white text-3xl" />
+                {/* ========== STUNNING HERO HEADER ========== */}
+                <div className="w-full max-w-lg mb-5 relative">
+                    {/* Decorative gradient blobs */}
+                    <div className="absolute -top-10 -left-10 w-40 h-40 bg-emerald-500/10 rounded-full blur-3xl pointer-events-none" />
+                    <div className="absolute -top-5 -right-10 w-32 h-32 bg-cyan-500/10 rounded-full blur-3xl pointer-events-none" />
+                    
+                    <div className="glass px-7 py-8 text-center relative overflow-hidden">
+                        {/* Animated shimmer stripe */}
+                        <div className="absolute inset-0 pointer-events-none" style={{
+                            background: 'linear-gradient(105deg, transparent 0%, transparent 40%, rgba(16,185,129,0.03) 42%, rgba(6,182,212,0.06) 50%, rgba(16,185,129,0.03) 58%, transparent 60%, transparent 100%)',
+                            animation: 'shimmerSlide 4s ease-in-out infinite',
+                        }} />
+                        
+                        {/* WiFi icon with triple animated pulse rings */}
+                        <div className="relative w-24 h-24 mx-auto mb-5">
+                            <div className="absolute inset-0 rounded-full bg-gradient-to-br from-emerald-500/20 to-cyan-500/20 animate-ping" style={{ animationDuration: '3s' }} />
+                            <div className="absolute inset-[-8px] rounded-full bg-gradient-to-br from-emerald-500/10 to-cyan-500/10 animate-ping" style={{ animationDuration: '3s', animationDelay: '0.5s' }} />
+                            <div className="absolute inset-[-16px] rounded-full bg-gradient-to-br from-emerald-500/5 to-cyan-500/5 animate-ping" style={{ animationDuration: '3s', animationDelay: '1s' }} />
+                            <div className="relative w-24 h-24 rounded-full bg-gradient-to-br from-emerald-400 via-cyan-500 to-blue-500 flex items-center justify-center shadow-2xl" style={{ boxShadow: '0 0 50px rgba(16,185,129,0.4), 0 0 100px rgba(6,182,212,0.2)' }}>
+                                <FiWifi className="text-white" size={36} />
+                            </div>
                         </div>
+
+                        <h1 className="text-4xl font-extrabold mb-2 relative" style={{
+                            fontFamily: "'Space Grotesk', sans-serif",
+                            background: 'linear-gradient(135deg, #10b981 0%, #06b6d4 40%, #3b82f6 70%, #8b5cf6 100%)',
+                            WebkitBackgroundClip: 'text',
+                            WebkitTextFillColor: 'transparent',
+                            filter: 'drop-shadow(0 0 25px rgba(6, 182, 212, 0.4))',
+                        }}>
+                            {businessName} WiFi
+                        </h1>
+                        
+                        {/* Animated tagline with glowing dots */}
+                        <div className="flex items-center justify-center gap-3 mb-4">
+                            <span className="text-emerald-400 text-xs font-bold tracking-widest uppercase">Ultra-Fast</span>
+                            <span className="w-1.5 h-1.5 rounded-full bg-cyan-400 animate-pulse" />
+                            <span className="text-cyan-400 text-xs font-bold tracking-widest uppercase">Unlimited</span>
+                            <span className="w-1.5 h-1.5 rounded-full bg-blue-400 animate-pulse" style={{ animationDelay: '0.5s' }} />
+                            <span className="text-blue-400 text-xs font-bold tracking-widest uppercase">Secure</span>
+                        </div>
+
+                        {/* Speed stats bar */}
+                        <div className="flex items-center justify-center gap-4 mb-4">
+                            <div className="flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-emerald-500/10 border border-emerald-500/20">
+                                <FiZap className="text-emerald-400" size={12} />
+                                <span className="text-emerald-400 text-[11px] font-bold">Up to 15 Mbps</span>
+                            </div>
+                            <div className="flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-cyan-500/10 border border-cyan-500/20">
+                                <FiShield className="text-cyan-400" size={12} />
+                                <span className="text-cyan-400 text-[11px] font-bold">WPA3 Secure</span>
+                            </div>
+                        </div>
+
+                        {/* Phone contact */}
+                        <div className="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-white/[0.04] border border-white/[0.06]">
+                            <FiPhone className="text-emerald-400" size={13} />
+                            <span className="text-slate-400 text-sm">Call/Text: <strong className="text-white">{businessPhone}</strong></span>
+                        </div>
+
+                        {macAddress && (
+                            <p className="text-slate-700 text-[9px] mt-3 font-mono tracking-wider">{macAddress}</p>
+                        )}
                     </div>
-
-                    <h1 className="glow-text text-3xl font-bold mb-1">
-                        {businessName} WI-FI
-                    </h1>
-                    <p className="text-cyan-400/70 text-sm font-medium tracking-widest uppercase">
-                        Ultra-Fast • Unlimited • Secure
-                    </p>
-
-                    <div className="mt-4 flex items-center justify-center gap-2 text-slate-400 text-sm">
-                        <FiPhone size={14} />
-                        <span>Call/Text: <strong className="text-white">{businessPhone}</strong></span>
-                    </div>
-
-                    {macAddress && (
-                        <p className="text-slate-600 text-[10px] mt-2 font-mono tracking-wider">{macAddress}</p>
-                    )}
                 </div>
 
                 {/* ========== PAYMENT PROVIDERS ========== */}
-                <div className="glass w-full max-w-lg px-6 py-4 mb-5">
-                    <p className="text-center text-slate-500 text-[10px] font-bold uppercase tracking-[3px] mb-3">Powered By</p>
+                <div className="w-full max-w-lg mb-5">
                     <div className="flex items-center justify-center gap-2 flex-wrap">
-                        <span className="pay-chip bg-green-700/80"><FiZap size={12} /> EQUITY</span>
-                        <span className="pay-chip bg-green-600/80"><FiGlobe size={12} /> JENGA</span>
-                        <span className="pay-chip bg-red-600/80"><HiOutlineSignal size={12} /> M-PESA</span>
-                        <span className="pay-chip bg-blue-600/80">AIRTEL</span>
-                        <span className="pay-chip bg-blue-700/80">EQUITEL</span>
+                        <span className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-[11px] font-bold text-white bg-gradient-to-r from-green-700 to-green-600 shadow-lg shadow-green-900/20 hover:scale-105 transition-transform"><FiZap size={11} /> EQUITY</span>
+                        <span className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-[11px] font-bold text-white bg-gradient-to-r from-teal-600 to-green-500 shadow-lg shadow-green-900/20 hover:scale-105 transition-transform"><FiGlobe size={11} /> JENGA</span>
+                        <span className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-[11px] font-bold text-white bg-gradient-to-r from-red-600 to-red-500 shadow-lg shadow-red-900/20 hover:scale-105 transition-transform"><HiOutlineSignal size={11} /> M-PESA</span>
+                        <span className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-[11px] font-bold text-white bg-gradient-to-r from-red-500 to-rose-500 shadow-lg shadow-red-900/20 hover:scale-105 transition-transform">AIRTEL</span>
+                        <span className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-[11px] font-bold text-white bg-gradient-to-r from-blue-700 to-blue-600 shadow-lg shadow-blue-900/20 hover:scale-105 transition-transform">EQUITEL</span>
                     </div>
-                </div>
-
-                {/* ========== TRANSACTION SEARCH ========== */}
-                <div className="glass w-full max-w-lg px-6 py-5 mb-5">
-                    <p className="text-slate-300 font-semibold text-sm mb-3 flex items-center gap-2">
-                        <FiSearch className="text-cyan-400" />
-                        Already paid? Find your transaction
-                    </p>
-                    <div className="flex gap-2">
-                        <input
-                            type="text"
-                            value={searchRef}
-                            onChange={(e) => setSearchRef(e.target.value)}
-                            placeholder="Reference or phone number..."
-                            className="portal-input flex-1 text-sm"
-                        />
-                        <button
-                            onClick={handleSearch}
-                            disabled={isSearching}
-                            className="px-5 bg-gradient-to-r from-cyan-600 to-blue-600 text-white rounded-xl font-bold text-sm hover:shadow-lg transition-all disabled:opacity-50 flex items-center gap-1.5 whitespace-nowrap"
-                        >
-                            {isSearching ? <div className="spinner !w-4 !h-4 !border-2" /> : <FiSearch size={14} />}
-                            Search
-                        </button>
-                    </div>
-                    {searchResult && (
-                        <div className="mt-3 p-3 bg-white/5 rounded-xl text-sm text-slate-200 border border-white/5 font-mono break-all">
-                            {searchResult}
-                        </div>
-                    )}
                 </div>
 
                 {/* ========== PACKAGE CARDS ========== */}
