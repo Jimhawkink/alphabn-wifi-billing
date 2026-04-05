@@ -38,7 +38,7 @@ export default function CaptivePortal() {
     const [searchRef, setSearchRef] = useState('');
     const [activeTab, setActiveTab] = useState<'voucher' | 'alreadypaid'>('voucher');
     const [phoneSearch, setPhoneSearch] = useState('');
-    const [foundVouchers, setFoundVouchers] = useState<{id: number; code: string; password: string; package_name: string; duration_hours: number; created_at: string}[]>([]);
+    const [foundVouchers, setFoundVouchers] = useState<{id: number; code: string; password: string; package_name: string; duration_hours: number; created_at: string; phone_number?: string; status?: string}[]>([]);
     const [isSearchingPhone, setIsSearchingPhone] = useState(false);
     const [voucherCode, setVoucherCode] = useState('');
     const [username, setUsername] = useState('');
@@ -461,7 +461,7 @@ export default function CaptivePortal() {
 
                                 {foundVouchers.length > 0 && (
                                     <div className="space-y-2">
-                                        <p className="text-[10px] text-slate-500 uppercase tracking-[2px] font-bold">Your unused vouchers:</p>
+                                        <p className="text-[10px] text-slate-500 uppercase tracking-[2px] font-bold">Found {foundVouchers.length} voucher(s):</p>
                                         {foundVouchers.map((v) => (
                                             <button
                                                 key={v.id}
@@ -469,15 +469,18 @@ export default function CaptivePortal() {
                                                     toast.success('Connecting to WiFi...');
                                                     submitToMikroTik(v.code, v.password);
                                                 }}
-                                                className="w-full p-3 bg-gradient-to-r from-emerald-500/10 to-cyan-500/10 border border-emerald-500/20 rounded-xl text-left hover:from-emerald-500/20 hover:to-cyan-500/20 transition-all group"
+                                                className="w-full p-3.5 bg-gradient-to-r from-emerald-500/10 to-cyan-500/10 border border-emerald-500/20 rounded-xl text-left hover:from-emerald-500/20 hover:to-cyan-500/20 transition-all group active:scale-[0.98]"
                                             >
                                                 <div className="flex items-center justify-between">
                                                     <div>
-                                                        <p className="text-emerald-400 font-mono font-bold tracking-wider text-sm">{v.code}</p>
-                                                        <p className="text-slate-500 text-[10px] mt-0.5">{v.package_name} • {new Date(v.created_at).toLocaleDateString()}</p>
+                                                        <div className="flex items-center gap-2">
+                                                            <p className="text-emerald-400 font-mono font-bold tracking-wider text-sm">{v.code}</p>
+                                                            <span className={`text-[9px] px-1.5 py-0.5 rounded-full font-bold uppercase ${v.status === 'unused' ? 'bg-emerald-500/20 text-emerald-400' : 'bg-amber-500/20 text-amber-400'}`}>{v.status}</span>
+                                                        </div>
+                                                        <p className="text-slate-500 text-[10px] mt-1">{v.package_name} • {v.phone_number || ''} • {new Date(v.created_at).toLocaleDateString()}</p>
                                                     </div>
-                                                    <div className="text-right">
-                                                        <span className="text-xs text-cyan-400 font-bold group-hover:text-white transition-colors">⚡ TAP TO CONNECT</span>
+                                                    <div className="text-right flex flex-col items-end gap-1">
+                                                        <span className="text-xs text-cyan-400 font-bold group-hover:text-white transition-colors">⚡ CONNECT</span>
                                                     </div>
                                                 </div>
                                             </button>
