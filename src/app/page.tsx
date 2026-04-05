@@ -21,12 +21,12 @@ interface WifiPackage {
 }
 
 const DEFAULT_PACKAGES: WifiPackage[] = [
-    { id: 1, name: '3 HOURS UNLIMITED', duration_hours: 3, duration_label: '3 HRS', price: 10, mikrotik_profile: 'wifi-3h', is_active: true, sort_order: 1 },
-    { id: 2, name: '12 HOURS UNLIMITED', duration_hours: 12, duration_label: '12 HRS', price: 20, mikrotik_profile: 'wifi-12h', is_active: true, sort_order: 2 },
-    { id: 3, name: '24 HOURS UNLIMITED', duration_hours: 24, duration_label: '24 HRS', price: 30, mikrotik_profile: 'wifi-24h', is_active: true, sort_order: 3 },
-    { id: 4, name: '2 DAYS UNLIMITED', duration_hours: 48, duration_label: '2 DAYS', price: 50, mikrotik_profile: 'wifi-2d', is_active: true, sort_order: 4 },
-    { id: 5, name: '1 WEEK UNLIMITED', duration_hours: 168, duration_label: '1 WEEK', price: 150, mikrotik_profile: 'wifi-1w', is_active: true, sort_order: 5 },
-    { id: 6, name: '1 MONTH UNLIMITED', duration_hours: 720, duration_label: '1 MONTH', price: 600, mikrotik_profile: 'wifi-1m', is_active: true, sort_order: 6 },
+    { id: 1, name: '3 HOURS UNLIMITED', duration_hours: 3, duration_label: '3 HRS', price: 10, speed_limit: '7 Mbps', mikrotik_profile: 'wifi-3h', is_active: true, sort_order: 1 },
+    { id: 2, name: '12 HOURS UNLIMITED', duration_hours: 12, duration_label: '12 HRS', price: 20, speed_limit: '8 Mbps', mikrotik_profile: 'wifi-12h', is_active: true, sort_order: 2 },
+    { id: 3, name: '24 HOURS UNLIMITED', duration_hours: 24, duration_label: '24 HRS', price: 30, speed_limit: '9 Mbps', mikrotik_profile: 'wifi-24h', is_active: true, sort_order: 3 },
+    { id: 4, name: '2 DAYS UNLIMITED', duration_hours: 48, duration_label: '2 DAYS', price: 50, speed_limit: '12 Mbps', mikrotik_profile: 'wifi-2d', is_active: true, sort_order: 4 },
+    { id: 5, name: '1 WEEK UNLIMITED', duration_hours: 168, duration_label: '1 WEEK', price: 150, speed_limit: '12 Mbps', mikrotik_profile: 'wifi-1w', is_active: true, sort_order: 5 },
+    { id: 6, name: '1 MONTH UNLIMITED', duration_hours: 720, duration_label: '1 MONTH', price: 600, speed_limit: '15 Mbps', mikrotik_profile: 'wifi-1m', is_active: true, sort_order: 6 },
 ];
 
 export default function CaptivePortal() {
@@ -36,7 +36,10 @@ export default function CaptivePortal() {
     const [showSuccessModal, setShowSuccessModal] = useState(false);
     const [phoneNumber, setPhoneNumber] = useState('');
     const [searchRef, setSearchRef] = useState('');
-    const [activeTab, setActiveTab] = useState<'voucher' | 'userpass'>('voucher');
+    const [activeTab, setActiveTab] = useState<'voucher' | 'alreadypaid'>('voucher');
+    const [phoneSearch, setPhoneSearch] = useState('');
+    const [foundVouchers, setFoundVouchers] = useState<{id: number; code: string; password: string; package_name: string; duration_hours: number; created_at: string}[]>([]);
+    const [isSearchingPhone, setIsSearchingPhone] = useState(false);
     const [voucherCode, setVoucherCode] = useState('');
     const [username, setUsername] = useState('');
     const [password, setPassword] = useState('');
@@ -340,7 +343,7 @@ export default function CaptivePortal() {
                                     </div>
                                     <div>
                                         <p className="text-white font-semibold text-sm tracking-wide">{pkg.duration_label} UNLIMITED</p>
-                                        <p className="text-slate-400 text-xs">High speed internet</p>
+                                        <p className="text-cyan-400/80 text-xs font-bold">⚡ {pkg.speed_limit || 'High speed'}</p>
                                     </div>
                                 </div>
                                 <div className="flex items-center gap-4 relative z-10">
@@ -363,15 +366,14 @@ export default function CaptivePortal() {
                         <button
                             className={`tab-btn ${activeTab === 'voucher' ? 'tab-active-voucher' : 'tab-inactive'}`}
                             onClick={() => setActiveTab('voucher')}
-                            style={{ borderRadius: activeTab === 'voucher' ? '0' : '0' }}
                         >
-                            🎫 VOUCHER CODE
+                            🎫 VOUCHER
                         </button>
                         <button
-                            className={`tab-btn ${activeTab === 'userpass' ? 'tab-active-user' : 'tab-inactive'}`}
-                            onClick={() => setActiveTab('userpass')}
+                            className={`tab-btn ${activeTab === 'alreadypaid' ? 'tab-active-user' : 'tab-inactive'}`}
+                            onClick={() => setActiveTab('alreadypaid')}
                         >
-                            👤 USERNAME
+                            📱 ALREADY PAID
                         </button>
                     </div>
 
@@ -400,33 +402,69 @@ export default function CaptivePortal() {
                             </>
                         ) : (
                             <>
-                                <label className="block text-slate-400 text-xs font-semibold uppercase tracking-wider mb-2">Username</label>
-                                <input
-                                    type="text"
-                                    value={username}
-                                    onChange={(e) => setUsername(e.target.value)}
-                                    placeholder="Enter username"
-                                    className="portal-input mb-3"
-                                />
-                                <label className="block text-slate-400 text-xs font-semibold uppercase tracking-wider mb-2">Password</label>
-                                <input
-                                    type="password"
-                                    value={password}
-                                    onChange={(e) => setPassword(e.target.value)}
-                                    placeholder="Enter password"
-                                    className="portal-input mb-4"
-                                />
-                                <button
-                                    onClick={handleUsernameLogin}
-                                    disabled={isProcessing}
-                                    className="portal-btn portal-btn-green flex items-center justify-center gap-2"
-                                >
-                                    {isProcessing ? (
-                                        <><div className="spinner !w-5 !h-5 !border-white !border-t-transparent" /> Connecting...</>
-                                    ) : (
-                                        <><FiShield /> Connect to Network</>
-                                    )}
-                                </button>
+                                <label className="block text-slate-400 text-xs font-semibold uppercase tracking-wider mb-2">Enter your M-Pesa phone number</label>
+                                <div className="flex gap-2 mb-4">
+                                    <input
+                                        type="tel"
+                                        value={phoneSearch}
+                                        onChange={(e) => setPhoneSearch(e.target.value)}
+                                        placeholder="0720XXXXXX"
+                                        className="portal-input flex-1 text-center text-lg tracking-wider"
+                                    />
+                                    <button
+                                        onClick={async () => {
+                                            if (!phoneSearch || phoneSearch.length < 9) { toast.error('Enter valid phone'); return; }
+                                            setIsSearchingPhone(true);
+                                            setFoundVouchers([]);
+                                            try {
+                                                const res = await fetch(`/api/vouchers/search?phone=${encodeURIComponent(phoneSearch)}`);
+                                                const data = await res.json();
+                                                if (data.vouchers && data.vouchers.length > 0) {
+                                                    setFoundVouchers(data.vouchers);
+                                                    toast.success(`Found ${data.vouchers.length} unused voucher(s)`);
+                                                } else {
+                                                    toast.error('No unused vouchers found');
+                                                }
+                                            } catch { toast.error('Search failed'); }
+                                            finally { setIsSearchingPhone(false); }
+                                        }}
+                                        disabled={isSearchingPhone}
+                                        className="px-5 bg-gradient-to-r from-cyan-600 to-blue-600 text-white rounded-xl font-bold text-sm hover:shadow-lg transition-all disabled:opacity-50 flex items-center gap-1.5 whitespace-nowrap"
+                                    >
+                                        {isSearchingPhone ? <div className="spinner !w-4 !h-4 !border-2" /> : <FiSearch size={14} />}
+                                        Find
+                                    </button>
+                                </div>
+
+                                {foundVouchers.length > 0 && (
+                                    <div className="space-y-2">
+                                        <p className="text-[10px] text-slate-500 uppercase tracking-[2px] font-bold">Your unused vouchers:</p>
+                                        {foundVouchers.map((v) => (
+                                            <button
+                                                key={v.id}
+                                                onClick={() => {
+                                                    toast.success('Connecting to WiFi...');
+                                                    submitToMikroTik(v.code, v.password);
+                                                }}
+                                                className="w-full p-3 bg-gradient-to-r from-emerald-500/10 to-cyan-500/10 border border-emerald-500/20 rounded-xl text-left hover:from-emerald-500/20 hover:to-cyan-500/20 transition-all group"
+                                            >
+                                                <div className="flex items-center justify-between">
+                                                    <div>
+                                                        <p className="text-emerald-400 font-mono font-bold tracking-wider text-sm">{v.code}</p>
+                                                        <p className="text-slate-500 text-[10px] mt-0.5">{v.package_name} • {new Date(v.created_at).toLocaleDateString()}</p>
+                                                    </div>
+                                                    <div className="text-right">
+                                                        <span className="text-xs text-cyan-400 font-bold group-hover:text-white transition-colors">⚡ TAP TO CONNECT</span>
+                                                    </div>
+                                                </div>
+                                            </button>
+                                        ))}
+                                    </div>
+                                )}
+
+                                {foundVouchers.length === 0 && !isSearchingPhone && phoneSearch.length >= 9 && (
+                                    <p className="text-slate-500 text-xs text-center">No unused vouchers. Buy a package above!</p>
+                                )}
                             </>
                         )}
                     </div>
