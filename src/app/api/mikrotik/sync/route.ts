@@ -102,13 +102,10 @@ export async function GET(req: NextRequest) {
             // Get MAC address from payment
             const mac = macMap[v.payment_id] || '';
 
-            // Build command — set rate-limit on BOTH profile AND individual user
+            // Build command — NO mac-address binding (modern phones randomize MACs)
             let cmd = `:do { /ip/hotspot/user/add name=${v.code} password=${v.password} profile=${profile} limit-uptime=${uptimeLimit}`;
             if (rateLimit) {
                 cmd += ` rate-limit=${rateLimit}`;
-            }
-            if (mac && mac.length >= 11) {
-                cmd += ` mac-address=${mac}`;
             }
             cmd += ` comment="WiFi-voucher" } on-error={}\n`;
             commands += cmd;
