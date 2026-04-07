@@ -65,11 +65,24 @@ export async function GET(req: NextRequest) {
             const mins = totalMinutes % 60;
             const uptimeLimit = hrs > 0 ? `${hrs}h${mins > 0 ? mins + 'm' : ''}` : `${mins}m`;
 
+            // Parse speed_limit from package (e.g. "7 Mbps" → "7M/7M")
+            let rateLimit = '';
+            if (pkg?.speed_limit) {
+                const speedMatch = pkg.speed_limit.match(/(\d+)/);
+                if (speedMatch) {
+                    const speedMbps = speedMatch[1];
+                    rateLimit = `${speedMbps}M/${speedMbps}M`;
+                }
+            }
+
             // Get MAC address from payment
             const mac = macMap[v.payment_id] || '';
 
-            // Build command with MAC binding for auto-login
+            // Build command with MAC binding + rate-limit for speed control
             let cmd = `/ip/hotspot/user/add name=${v.code} password=${v.password} profile=${profile} limit-uptime=${uptimeLimit}`;
+            if (rateLimit) {
+                cmd += ` rate-limit=${rateLimit}`;
+            }
             if (mac && mac.length >= 11) {
                 cmd += ` mac-address=${mac}`;
             }
