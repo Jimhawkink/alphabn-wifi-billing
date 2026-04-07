@@ -122,9 +122,9 @@ export default function CaptivePortal() {
     // STEP 3: On page reload (expiry redirect), detect & show expired
     // ============================================================
 
-    // Submit login to MikroTik — activates voucher, saves session, then navigates
+    // Submit login to MikroTik — activates voucher, saves session, then redirects
     const connectToWiFi = async (user: string, pass: string, durationHours?: number) => {
-        // STEP A: Activate the voucher NOW (right before connecting, not 35s early)
+        // STEP A: Activate the voucher NOW (right before connecting)
         try {
             await fetch('/api/mikrotik/login', {
                 method: 'POST',
@@ -136,7 +136,7 @@ export default function CaptivePortal() {
             console.warn('[AutoConnect] Voucher activation failed:', e);
         }
 
-        // STEP B: Save session to localStorage BEFORE form.submit() navigates away
+        // STEP B: Save session to localStorage BEFORE redirect navigates away
         if (durationHours && durationHours > 0) {
             const totalSeconds = durationHours * 3600;
             const expiryTime = new Date(Date.now() + totalSeconds * 1000);
@@ -145,27 +145,12 @@ export default function CaptivePortal() {
             console.log(`[WiFi] Session saved: expires at ${expiryTime.toISOString()} (${durationHours}h)`);
         }
 
-        // STEP C: Submit form to MikroTik hotspot login
+        // STEP C: Redirect to MikroTik hotspot login URL (proven reliable method)
         toast.success('Connecting to WiFi...');
         setTimeout(() => {
-            const form = document.createElement('form');
-            form.method = 'POST';
-            form.action = 'http://192.168.88.1/login';
-
-            const uField = document.createElement('input');
-            uField.type = 'hidden'; uField.name = 'username'; uField.value = user;
-            form.appendChild(uField);
-
-            const pField = document.createElement('input');
-            pField.type = 'hidden'; pField.name = 'password'; pField.value = pass;
-            form.appendChild(pField);
-
-            const dField = document.createElement('input');
-            dField.type = 'hidden'; dField.name = 'dst'; dField.value = 'http://www.google.com';
-            form.appendChild(dField);
-
-            document.body.appendChild(form);
-            form.submit();
+            const loginUrl = `http://192.168.88.1/login?username=${encodeURIComponent(user)}&password=${encodeURIComponent(pass)}&dst=${encodeURIComponent('http://www.google.com')}`;
+            console.log('[WiFi] Redirecting to MikroTik login:', loginUrl);
+            window.location.href = loginUrl;
         }, 300);
     };
 
