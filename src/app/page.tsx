@@ -122,9 +122,21 @@ export default function CaptivePortal() {
     // STEP 3: On page reload (expiry redirect), detect & show expired
     // ============================================================
 
-    // Submit login to MikroTik — saves session data FIRST, then navigates
-    const connectToWiFi = (user: string, pass: string, durationHours?: number) => {
-        // CRITICAL: Save session to localStorage BEFORE form.submit() navigates away
+    // Submit login to MikroTik — activates voucher, saves session, then navigates
+    const connectToWiFi = async (user: string, pass: string, durationHours?: number) => {
+        // STEP A: Activate the voucher NOW (right before connecting, not 35s early)
+        try {
+            await fetch('/api/mikrotik/login', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ code: user, mac: macAddress, ip: ipAddress }),
+            });
+            console.log('[AutoConnect] Voucher activated right before connect');
+        } catch (e) {
+            console.warn('[AutoConnect] Voucher activation failed:', e);
+        }
+
+        // STEP B: Save session to localStorage BEFORE form.submit() navigates away
         if (durationHours && durationHours > 0) {
             const totalSeconds = durationHours * 3600;
             const expiryTime = new Date(Date.now() + totalSeconds * 1000);
@@ -133,7 +145,7 @@ export default function CaptivePortal() {
             console.log(`[WiFi] Session saved: expires at ${expiryTime.toISOString()} (${durationHours}h)`);
         }
 
-        // Small delay to ensure localStorage is written, then submit form
+        // STEP C: Submit form to MikroTik hotspot login
         toast.success('Connecting to WiFi...');
         setTimeout(() => {
             const form = document.createElement('form');
@@ -157,7 +169,7 @@ export default function CaptivePortal() {
         }, 300);
     };
 
-    // Poll payment status — on completion, activate voucher + wait for MikroTik sync + auto-connect
+    // Poll payment status — on completion, wait for MikroTik sync + auto-connect
     const pollPaymentStatus = async (paymentId: number) => {
         let attempts = 0;
         const check = async () => {
@@ -171,28 +183,19 @@ export default function CaptivePortal() {
                     const durationHours = data.voucher?.duration_hours || 0;
                     setVoucherResult({ code, password: pass });
                     setShowSuccessModal(true);
-                    toast.success('Payment confirmed!');
+                    toast.success('Payment confirmed! Syncing with router...');
 
-                    // STEP 1: Activate the voucher via /api/mikrotik/login (same as manual flow)
-                    try {
-                        await fetch('/api/mikrotik/login', {
-                            method: 'POST',
-                            headers: { 'Content-Type': 'application/json' },
-                            body: JSON.stringify({ code, mac: macAddress, ip: ipAddress }),
-                        });
-                        console.log('[AutoConnect] Voucher activated via /api/mikrotik/login');
-                    } catch (e) {
-                        console.warn('[AutoConnect] Voucher activation failed:', e);
-                    }
+                    // DON'T activate voucher here — wait until connect time
+                    // This prevents the session timer from starting 35s too early
 
-                    // STEP 2: Wait 35s for MikroTik sync to create the hotspot user
+                    // Wait 35s for MikroTik sync to create the hotspot user
                     // (MikroTik router fetches /api/mikrotik/sync every ~30s)
                     setConnectCountdown(35);
                     const countdown = setInterval(() => {
                         setConnectCountdown(prev => {
                             if (prev <= 1) {
                                 clearInterval(countdown);
-                                // STEP 3: Now connect — MikroTik user should exist
+                                // NOW activate + connect — MikroTik user should exist
                                 connectToWiFi(code, pass, durationHours);
                                 return 0;
                             }
