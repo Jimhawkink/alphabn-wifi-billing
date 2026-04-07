@@ -157,7 +157,7 @@ export default function CaptivePortal() {
         }, 300);
     };
 
-    // Poll payment status — on completion, auto-connect IMMEDIATELY (no countdown)
+    // Poll payment status — on completion, activate voucher + wait for MikroTik sync + auto-connect
     const pollPaymentStatus = async (paymentId: number) => {
         let attempts = 0;
         const check = async () => {
@@ -171,13 +171,28 @@ export default function CaptivePortal() {
                     const durationHours = data.voucher?.duration_hours || 0;
                     setVoucherResult({ code, password: pass });
                     setShowSuccessModal(true);
-                    toast.success('Payment confirmed! Connecting now...');
-                    // AUTO-CONNECT IMMEDIATELY — save session + submit form
-                    setConnectCountdown(3);
+                    toast.success('Payment confirmed!');
+
+                    // STEP 1: Activate the voucher via /api/mikrotik/login (same as manual flow)
+                    try {
+                        await fetch('/api/mikrotik/login', {
+                            method: 'POST',
+                            headers: { 'Content-Type': 'application/json' },
+                            body: JSON.stringify({ code, mac: macAddress, ip: ipAddress }),
+                        });
+                        console.log('[AutoConnect] Voucher activated via /api/mikrotik/login');
+                    } catch (e) {
+                        console.warn('[AutoConnect] Voucher activation failed:', e);
+                    }
+
+                    // STEP 2: Wait 30s for MikroTik sync to create the hotspot user
+                    // (MikroTik router fetches /api/mikrotik/sync every ~30s)
+                    setConnectCountdown(30);
                     const countdown = setInterval(() => {
                         setConnectCountdown(prev => {
                             if (prev <= 1) {
                                 clearInterval(countdown);
+                                // STEP 3: Now connect — MikroTik user should exist
                                 connectToWiFi(code, pass, durationHours);
                                 return 0;
                             }
@@ -194,7 +209,6 @@ export default function CaptivePortal() {
             if (attempts < 60) setTimeout(check, 3000);
             else toast.error('Verification timed out. Use Already Paid tab.');
         };
-        // Start polling after 3 seconds
         setTimeout(check, 3000);
     };
 
@@ -586,7 +600,7 @@ export default function CaptivePortal() {
                                                             <p className="text-emerald-400 font-mono font-bold tracking-wider text-sm">{v.code}</p>
                                                             <span className={`text-[9px] px-1.5 py-0.5 rounded-full font-bold uppercase ${v.status === 'unused' ? 'bg-emerald-500/20 text-emerald-400' : 'bg-amber-500/20 text-amber-400'}`}>{v.status}</span>
                                                         </div>
-                                                        <p className="text-slate-500 text-[10px] mt-1">{v.package_name} • {v.phone_number || ''} • {new Date(v.created_at).toLocaleDateString()}</p>
+                                                        <p className="text-slate-500 text-[10px] mt-1">{v.package_name} • {v.phone_number || ''} • {new Date(v.created_at).toLocaleString()}</p>
                                                     </div>
                                                     <div className="text-right flex flex-col items-end gap-1">
                                                         <span className="text-xs text-cyan-400 font-bold group-hover:text-white transition-colors">⚡ CONNECT</span>
@@ -750,10 +764,10 @@ export default function CaptivePortal() {
                         <h3 className="text-2xl font-bold text-white mb-1">Payment Successful!</h3>
                         {connectCountdown > 0 ? (
                             <p className="text-cyan-400 text-sm mb-6 font-semibold">
-                                ⏳ Auto-connecting in <span className="text-2xl font-bold text-white">{connectCountdown}</span>s...
+                                ⏳ Syncing with router... connecting in <span className="text-2xl font-bold text-white">{connectCountdown}</span>s
                             </p>
                         ) : (
-                            <p className="text-slate-400 text-sm mb-6">Your WiFi credentials are ready</p>
+                            <p className="text-emerald-400 text-sm mb-6">✅ Your WiFi credentials are ready</p>
                         )}
 
                         <div className="bg-white/5 rounded-2xl p-5 mb-5 border border-white/5 space-y-4">
