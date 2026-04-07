@@ -3,7 +3,7 @@ import { supabase } from '@/lib/supabase';
 
 export const dynamic = 'force-dynamic';
 
-// Search for ONLY unused vouchers by phone number
+// Search for unused AND active vouchers by phone number
 export async function GET(req: NextRequest) {
     const phone = req.nextUrl.searchParams.get('phone');
     if (!phone || phone.length < 9) {
@@ -44,12 +44,12 @@ export async function GET(req: NextRequest) {
             const phoneMap: Record<number, string> = {};
             payments.forEach(p => { phoneMap[p.id] = p.phone_number; });
 
-            // Step 2: Get ONLY unused vouchers linked to these payments
+            // Step 2: Get unused AND active vouchers linked to these payments
             const { data: linkedVouchers } = await supabase
                 .from('wifi_vouchers')
                 .select('id, code, password, package_name, duration_hours, status, created_at, payment_id')
                 .in('payment_id', paymentIds)
-                .eq('status', 'unused')
+                .in('status', ['unused', 'active'])
                 .order('created_at', { ascending: false });
 
             if (linkedVouchers && linkedVouchers.length > 0) {
@@ -76,7 +76,7 @@ export async function GET(req: NextRequest) {
                 .from('wifi_vouchers')
                 .select('id, code, password, package_name, duration_hours, status, created_at, payment_id')
                 .in('username', usernameVariants)
-                .eq('status', 'unused')
+                .in('status', ['unused', 'active'])
                 .order('created_at', { ascending: false });
 
             if (usernameVouchers && usernameVouchers.length > 0) {
