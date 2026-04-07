@@ -4,7 +4,7 @@ import { supabase } from '@/lib/supabase';
 export const dynamic = 'force-dynamic';
 
 // MikroTik polls this endpoint every 30s to get pending vouchers
-// Creates hotspot users WITH MAC binding for auto-login (no voucher entry needed!)
+// Returns: profile update commands + user creation commands
 export async function GET(req: NextRequest) {
     const key = req.nextUrl.searchParams.get('key');
     const syncKey = (process.env.MIKROTIK_SYNC_KEY || 'alphabn2026').trim();
@@ -13,7 +13,33 @@ export async function GET(req: NextRequest) {
     }
 
     try {
-        // Find vouchers that haven't been synced to MikroTik yet
+        let commands = '';
+
+        // ========== STEP 1: ALWAYS sync profile rate-limits ==========
+        // This ensures ALL hotspot profiles have correct speed limits
+        const { data: packages } = await supabase
+            .from('wifi_packages')
+            .select('*')
+            .eq('is_active', true);
+
+        if (packages && packages.length > 0) {
+            commands += '# Profile rate-limit updates\n';
+            for (const pkg of packages) {
+                if (pkg.mikrotik_profile && pkg.mikrotik_profile !== 'default' && pkg.speed_limit) {
+                    const speedMatch = pkg.speed_limit.match(/(\d+)/);
+                    if (speedMatch) {
+                        const speedMbps = speedMatch[1];
+                        const rateLimit = `${speedMbps}M/${speedMbps}M`;
+                        // Try to create profile (will fail silently if exists), then set rate-limit
+                        commands += `:do { /ip/hotspot/user/profile/add name=${pkg.mikrotik_profile} rate-limit=${rateLimit} } on-error={}\n`;
+                        commands += `:do { /ip/hotspot/user/profile/set [find name=${pkg.mikrotik_profile}] rate-limit=${rateLimit} } on-error={}\n`;
+                    }
+                }
+            }
+            commands += '\n';
+        }
+
+        // ========== STEP 2: Sync pending voucher users ==========
         const { data: vouchers, error } = await supabase
             .from('wifi_vouchers')
             .select('*, wifi_packages(*)')
@@ -24,15 +50,13 @@ export async function GET(req: NextRequest) {
 
         if (error) {
             console.error('Sync query error:', error.message);
-            return new Response('# sync query error\n', { 
-                headers: { 'Content-Type': 'text/plain' } 
-            });
+            commands += '# sync query error\n';
+            return new Response(commands, { headers: { 'Content-Type': 'text/plain' } });
         }
 
         if (!vouchers || vouchers.length === 0) {
-            return new Response('# no pending users\n', { 
-                headers: { 'Content-Type': 'text/plain' } 
-            });
+            commands += '# no pending users\n';
+            return new Response(commands, { headers: { 'Content-Type': 'text/plain' } });
         }
 
         // Get MAC addresses from payment records
@@ -51,7 +75,7 @@ export async function GET(req: NextRequest) {
         }
 
         // Generate MikroTik commands for each voucher
-        let commands = '';
+        commands += '# New hotspot users\n';
         const syncedIds: number[] = [];
 
         for (const v of vouchers) {
@@ -78,15 +102,15 @@ export async function GET(req: NextRequest) {
             // Get MAC address from payment
             const mac = macMap[v.payment_id] || '';
 
-            // Build command with MAC binding + rate-limit for speed control
-            let cmd = `/ip/hotspot/user/add name=${v.code} password=${v.password} profile=${profile} limit-uptime=${uptimeLimit}`;
+            // Build command — set rate-limit on BOTH profile AND individual user
+            let cmd = `:do { /ip/hotspot/user/add name=${v.code} password=${v.password} profile=${profile} limit-uptime=${uptimeLimit}`;
             if (rateLimit) {
                 cmd += ` rate-limit=${rateLimit}`;
             }
             if (mac && mac.length >= 11) {
                 cmd += ` mac-address=${mac}`;
             }
-            cmd += ` comment="Voucher auto-login"\n`;
+            cmd += ` comment="WiFi-voucher" } on-error={}\n`;
             commands += cmd;
 
             syncedIds.push(v.id);
