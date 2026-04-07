@@ -102,12 +102,9 @@ export async function GET(req: NextRequest) {
             // Get MAC address from payment
             const mac = macMap[v.payment_id] || '';
 
-            // Build command — NO mac-address binding (modern phones randomize MACs)
-            let cmd = `:do { /ip/hotspot/user/add name=${v.code} password=${v.password} profile=${profile} limit-uptime=${uptimeLimit}`;
-            if (rateLimit) {
-                cmd += ` rate-limit=${rateLimit}`;
-            }
-            cmd += ` comment="WiFi-voucher" } on-error={}\n`;
+            // Build command — speed limits are on PROFILES, not users
+            // (rate-limit is NOT valid on /ip/hotspot/user/add — it causes silent failure!)
+            const cmd = `:do { /ip/hotspot/user/add name=${v.code} password=${v.password} profile=${profile} limit-uptime=${uptimeLimit} comment="WiFi-voucher" } on-error={}\n`;
             commands += cmd;
 
             syncedIds.push(v.id);
