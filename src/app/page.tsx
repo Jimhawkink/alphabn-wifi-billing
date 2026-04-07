@@ -185,9 +185,9 @@ export default function CaptivePortal() {
                         console.warn('[AutoConnect] Voucher activation failed:', e);
                     }
 
-                    // STEP 2: Wait 20s for MikroTik sync to create the hotspot user
+                    // STEP 2: Wait 35s for MikroTik sync to create the hotspot user
                     // (MikroTik router fetches /api/mikrotik/sync every ~30s)
-                    setConnectCountdown(20);
+                    setConnectCountdown(35);
                     const countdown = setInterval(() => {
                         setConnectCountdown(prev => {
                             if (prev <= 1) {
