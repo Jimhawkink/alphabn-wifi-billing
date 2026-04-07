@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useEffect, useRef, useCallback } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import {
     FiWifi, FiPhone, FiSearch, FiX, FiShield, FiCheck,
     FiZap, FiGlobe, FiClock
@@ -52,13 +52,10 @@ export default function CaptivePortal() {
     const [connectCountdown, setConnectCountdown] = useState(0);
     const countdownRef = useRef<NodeJS.Timeout | null>(null);
     // Session tracking
-    const [sessionExpiry, setSessionExpiry] = useState<Date | null>(null);
     const [sessionRemaining, setSessionRemaining] = useState('');
     const [showExpiryBanner, setShowExpiryBanner] = useState(false);
     const [showExpiredModal, setShowExpiredModal] = useState(false);
-    const [usageWarningShown, setUsageWarningShown] = useState(false);
     const sessionTimerRef = useRef<NodeJS.Timeout | null>(null);
-    const [lastPurchasePhone, setLastPurchasePhone] = useState('');
 
     const businessName = process.env.NEXT_PUBLIC_BUSINESS_NAME || 'AlphaBN';
     const businessPhone = process.env.NEXT_PUBLIC_BUSINESS_PHONE || '0720316175';
@@ -107,7 +104,6 @@ export default function CaptivePortal() {
             const data = await res.json();
             if (res.ok && data.success) {
                 setShowPaymentModal(false);
-                setLastPurchasePhone(phoneNumber);
                 toast.success('Payment request sent! Check your phone.');
                 if (data.paymentId) pollPaymentStatus(data.paymentId);
             } else {
@@ -120,106 +116,48 @@ export default function CaptivePortal() {
         }
     };
 
-    // Start auto-connect countdown after payment (reduced to 10s for faster connection)
-    const startAutoConnect = useCallback((code: string, pass: string, durationHours?: number) => {
-        if (countdownRef.current) clearInterval(countdownRef.current);
-        setConnectCountdown(10);
-        countdownRef.current = setInterval(() => {
-            setConnectCountdown(prev => {
-                if (prev <= 1) {
-                    if (countdownRef.current) clearInterval(countdownRef.current);
-                    toast.success('Connecting to WiFi...');
-                    submitToMikroTik(code, pass);
-                    // Start session timer if we know the duration
-                    if (durationHours) {
-                        startSessionTimer(durationHours);
-                    }
-                    return 0;
-                }
-                return prev - 1;
-            });
-        }, 1000);
-    }, []);
+    // ============================================================
+    // STEP 1: Save session to localStorage BEFORE navigating away
+    // STEP 2: Submit form to MikroTik (navigates page away)
+    // STEP 3: On page reload (expiry redirect), detect & show expired
+    // ============================================================
 
-    // Session expiry timer
-    const startSessionTimer = (durationHours: number) => {
-        if (sessionTimerRef.current) clearInterval(sessionTimerRef.current);
-        const totalSeconds = durationHours * 3600;
-        const expiryTime = new Date(Date.now() + totalSeconds * 1000);
-        setSessionExpiry(expiryTime);
-        setShowExpiryBanner(true);
-        setUsageWarningShown(false);
-        setShowExpiredModal(false);
+    // Submit login to MikroTik — saves session data FIRST, then navigates
+    const connectToWiFi = (user: string, pass: string, durationHours?: number) => {
+        // CRITICAL: Save session to localStorage BEFORE form.submit() navigates away
+        if (durationHours && durationHours > 0) {
+            const totalSeconds = durationHours * 3600;
+            const expiryTime = new Date(Date.now() + totalSeconds * 1000);
+            localStorage.setItem('wifi_session_expiry', expiryTime.toISOString());
+            localStorage.setItem('wifi_session_duration', String(totalSeconds));
+            console.log(`[WiFi] Session saved: expires at ${expiryTime.toISOString()} (${durationHours}h)`);
+        }
 
-        // Save to localStorage so it persists across page reloads
-        localStorage.setItem('wifi_session_expiry', expiryTime.toISOString());
-        localStorage.setItem('wifi_session_duration', String(totalSeconds));
+        // Small delay to ensure localStorage is written, then submit form
+        toast.success('Connecting to WiFi...');
+        setTimeout(() => {
+            const form = document.createElement('form');
+            form.method = 'POST';
+            form.action = 'http://192.168.88.1/login';
 
-        sessionTimerRef.current = setInterval(() => {
-            const now = Date.now();
-            const remaining = expiryTime.getTime() - now;
-            const totalMs = totalSeconds * 1000;
-            const usedPercent = ((totalMs - remaining) / totalMs) * 100;
+            const uField = document.createElement('input');
+            uField.type = 'hidden'; uField.name = 'username'; uField.value = user;
+            form.appendChild(uField);
 
-            if (remaining <= 0) {
-                // EXPIRED!
-                if (sessionTimerRef.current) clearInterval(sessionTimerRef.current);
-                setSessionRemaining('EXPIRED');
-                setShowExpiredModal(true);
-                setShowExpiryBanner(false);
-                toast.error('⏰ Your WiFi package has expired!', { duration: 8000 });
-                localStorage.removeItem('wifi_session_expiry');
-                localStorage.removeItem('wifi_session_duration');
-                return;
-            }
+            const pField = document.createElement('input');
+            pField.type = 'hidden'; pField.name = 'password'; pField.value = pass;
+            form.appendChild(pField);
 
-            // 95% usage warning
-            if (usedPercent >= 95 && !usageWarningShown) {
-                setUsageWarningShown(true);
-                toast('⚠️ Your WiFi package is almost finished! Less than 5% remaining.', { icon: '⏰', duration: 10000 });
-            }
+            const dField = document.createElement('input');
+            dField.type = 'hidden'; dField.name = 'dst'; dField.value = 'http://www.google.com';
+            form.appendChild(dField);
 
-            // Format remaining time
-            const totalRemainSec = Math.floor(remaining / 1000);
-            const h = Math.floor(totalRemainSec / 3600);
-            const m = Math.floor((totalRemainSec % 3600) / 60);
-            const s = totalRemainSec % 60;
-            if (h > 0) {
-                setSessionRemaining(`${h}h ${m}m ${s}s`);
-            } else if (m > 0) {
-                setSessionRemaining(`${m}m ${s}s`);
-            } else {
-                setSessionRemaining(`${s}s`);
-            }
-        }, 1000);
+            document.body.appendChild(form);
+            form.submit();
+        }, 300);
     };
 
-    // Restore session timer from localStorage on mount
-    useEffect(() => {
-        const savedExpiry = localStorage.getItem('wifi_session_expiry');
-        const savedDuration = localStorage.getItem('wifi_session_duration');
-        if (savedExpiry && savedDuration) {
-            const expiry = new Date(savedExpiry);
-            const remaining = expiry.getTime() - Date.now();
-            if (remaining > 0) {
-                setSessionExpiry(expiry);
-                setShowExpiryBanner(true);
-                const totalSeconds = parseFloat(savedDuration);
-                // Restart the timer with remaining time
-                const remainingHours = remaining / (1000 * 3600);
-                startSessionTimer(remainingHours);
-            } else {
-                // Already expired
-                localStorage.removeItem('wifi_session_expiry');
-                localStorage.removeItem('wifi_session_duration');
-            }
-        }
-        return () => {
-            if (countdownRef.current) clearInterval(countdownRef.current);
-            if (sessionTimerRef.current) clearInterval(sessionTimerRef.current);
-        };
-    }, []);
-
+    // Poll payment status — on completion, auto-connect IMMEDIATELY (no countdown)
     const pollPaymentStatus = async (paymentId: number) => {
         let attempts = 0;
         const check = async () => {
@@ -233,20 +171,92 @@ export default function CaptivePortal() {
                     const durationHours = data.voucher?.duration_hours || 0;
                     setVoucherResult({ code, password: pass });
                     setShowSuccessModal(true);
-                    toast.success('Payment confirmed! Auto-connecting...');
-                    // Start auto-connect with shorter countdown + session tracking
-                    startAutoConnect(code, pass, durationHours);
+                    toast.success('Payment confirmed! Connecting now...');
+                    // AUTO-CONNECT IMMEDIATELY — save session + submit form
+                    setConnectCountdown(3);
+                    const countdown = setInterval(() => {
+                        setConnectCountdown(prev => {
+                            if (prev <= 1) {
+                                clearInterval(countdown);
+                                connectToWiFi(code, pass, durationHours);
+                                return 0;
+                            }
+                            return prev - 1;
+                        });
+                    }, 1000);
+                    countdownRef.current = countdown;
                     return;
                 } else if (data.status === 'failed' || data.status === 'cancelled') {
                     toast.error('Payment failed or cancelled.');
                     return;
                 }
-            } catch { /* continue */ }
+            } catch { /* continue polling */ }
             if (attempts < 60) setTimeout(check, 3000);
             else toast.error('Verification timed out. Use Already Paid tab.');
         };
+        // Start polling after 3 seconds
         setTimeout(check, 3000);
     };
+
+    // On page load: Check if session is EXPIRED (user was redirected back by MikroTik)
+    useEffect(() => {
+        const savedExpiry = localStorage.getItem('wifi_session_expiry');
+        const savedDuration = localStorage.getItem('wifi_session_duration');
+        if (savedExpiry) {
+            const expiry = new Date(savedExpiry);
+            const remaining = expiry.getTime() - Date.now();
+            if (remaining <= 0) {
+                // SESSION EXPIRED — show expired modal immediately
+                console.log('[WiFi] Session expired — showing notification');
+                setShowExpiredModal(true);
+                localStorage.removeItem('wifi_session_expiry');
+                localStorage.removeItem('wifi_session_duration');
+            } else {
+                // Session still active — show remaining time banner
+                setShowExpiryBanner(true);
+                const totalSeconds = parseFloat(savedDuration || '0');
+                const totalMs = totalSeconds * 1000;
+                
+                // Start live countdown timer
+                const timer = setInterval(() => {
+                    const now = Date.now();
+                    const rem = expiry.getTime() - now;
+                    const usedPercent = totalMs > 0 ? ((totalMs - rem) / totalMs) * 100 : 0;
+
+                    if (rem <= 0) {
+                        clearInterval(timer);
+                        setSessionRemaining('EXPIRED');
+                        setShowExpiredModal(true);
+                        setShowExpiryBanner(false);
+                        toast.error('⏰ Your WiFi package has expired!', { duration: 8000 });
+                        localStorage.removeItem('wifi_session_expiry');
+                        localStorage.removeItem('wifi_session_duration');
+                        return;
+                    }
+
+                    // 95% usage warning
+                    if (usedPercent >= 95) {
+                        toast('⚠️ WiFi package almost finished! Less than 5% remaining.', { icon: '⏰', duration: 10000 });
+                    }
+
+                    // Format remaining time
+                    const totalRemainSec = Math.floor(rem / 1000);
+                    const h = Math.floor(totalRemainSec / 3600);
+                    const m = Math.floor((totalRemainSec % 3600) / 60);
+                    const s = totalRemainSec % 60;
+                    if (h > 0) setSessionRemaining(`${h}h ${m}m ${s}s`);
+                    else if (m > 0) setSessionRemaining(`${m}m ${s}s`);
+                    else setSessionRemaining(`${s}s`);
+                }, 1000);
+
+                sessionTimerRef.current = timer;
+            }
+        }
+        return () => {
+            if (countdownRef.current) clearInterval(countdownRef.current);
+            if (sessionTimerRef.current) clearInterval(sessionTimerRef.current);
+        };
+    }, []);
 
     const handleSearch = async () => {
         if (!searchRef.trim()) { toast.error('Enter a reference or phone number'); return; }
@@ -270,28 +280,6 @@ export default function CaptivePortal() {
         finally { setIsSearching(false); }
     };
 
-    // Submit login to MikroTik via hidden form POST (works in captive portal WebViews)
-    const submitToMikroTik = (user: string, pass: string) => {
-        const form = document.createElement('form');
-        form.method = 'POST';
-        form.action = 'http://192.168.88.1/login';
-        
-        const uField = document.createElement('input');
-        uField.type = 'hidden'; uField.name = 'username'; uField.value = user;
-        form.appendChild(uField);
-        
-        const pField = document.createElement('input');
-        pField.type = 'hidden'; pField.name = 'password'; pField.value = pass;
-        form.appendChild(pField);
-        
-        const dField = document.createElement('input');
-        dField.type = 'hidden'; dField.name = 'dst'; dField.value = 'http://www.google.com';
-        form.appendChild(dField);
-        
-        document.body.appendChild(form);
-        form.submit();
-    };
-
     const handleVoucherLogin = async () => {
         if (!voucherCode.trim()) { toast.error('Enter voucher code'); return; }
         setIsProcessing(true);
@@ -304,8 +292,7 @@ export default function CaptivePortal() {
             const data = await res.json();
             if (res.ok && data.success) {
                 toast.success('Connecting to WiFi...');
-                // POST to MikroTik's hotspot login (works in captive portal WebViews)
-                submitToMikroTik(data.username, data.password);
+                connectToWiFi(data.username, data.password, data.duration_hours);
             } else { toast.error(data.message || 'Invalid voucher'); }
         } catch { toast.error('Connection error.'); }
         finally { setIsProcessing(false); }
@@ -323,7 +310,7 @@ export default function CaptivePortal() {
             const data = await res.json();
             if (res.ok && data.success) {
                 toast.success('Connecting to WiFi...');
-                submitToMikroTik(data.username, data.password);
+                connectToWiFi(data.username, data.password);
             } else { toast.error(data.message || 'Invalid credentials'); }
         } catch { toast.error('Connection error.'); }
         finally { setIsProcessing(false); }
@@ -589,7 +576,7 @@ export default function CaptivePortal() {
                                                 key={v.id}
                                                 onClick={() => {
                                                     toast.success('Connecting to WiFi...');
-                                                    submitToMikroTik(v.code, v.password);
+                                                    connectToWiFi(v.code, v.password, v.duration_hours);
                                                 }}
                                                 className="w-full p-3.5 bg-gradient-to-r from-emerald-500/10 to-cyan-500/10 border border-emerald-500/20 rounded-xl text-left hover:from-emerald-500/20 hover:to-cyan-500/20 transition-all group active:scale-[0.98]"
                                             >
@@ -787,8 +774,7 @@ export default function CaptivePortal() {
                                 onClick={() => {
                                     if (countdownRef.current) clearInterval(countdownRef.current);
                                     setShowSuccessModal(false);
-                                    toast.success('Connecting to WiFi...');
-                                    submitToMikroTik(voucherResult.code, voucherResult.password);
+                                    connectToWiFi(voucherResult.code, voucherResult.password);
                                 }}
                                 className="portal-btn portal-btn-green flex-1 !py-3.5"
                             >
