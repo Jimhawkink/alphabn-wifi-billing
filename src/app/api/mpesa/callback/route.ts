@@ -59,50 +59,60 @@ export async function POST(request: NextRequest) {
 
                     console.log(`Payment ${payment.id} marked as completed`);
 
-                    // Generate voucher
+                    // Generate voucher (with idempotency guard)
                     try {
-                        // Get package details
-                        const { data: pkg } = await supabase
-                            .from('wifi_packages')
-                            .select('*')
-                            .eq('id', payment.package_id)
-                            .single();
+                        // Check if voucher already exists for this payment (prevents duplicates from Safaricom retries)
+                        const { data: existingVoucher } = await supabase
+                            .from('wifi_vouchers')
+                            .select('id, code')
+                            .eq('payment_id', payment.id)
+                            .limit(1);
 
-                        if (pkg) {
-                            const voucherCode = `WF${Date.now().toString(36).toUpperCase()}`;
-                            const username = `wifi_${voucherCode}`;
-                            const password = Math.random().toString(36).substring(2, 8).toUpperCase();
+                        if (existingVoucher && existingVoucher.length > 0) {
+                            console.log(`[CALLBACK] Voucher already exists for payment ${payment.id}: ${existingVoucher[0].code} — skipping duplicate creation`);
+                        } else {
+                            // Get package details
+                            const { data: pkg } = await supabase
+                                .from('wifi_packages')
+                                .select('*')
+                                .eq('id', payment.package_id)
+                                .single();
 
-                            await supabase.from('wifi_vouchers').insert({
-                                code: voucherCode,
-                                username: username,
-                                password: password,
-                                package_id: pkg.id,
-                                package_name: pkg.name,
-                                payment_id: payment.id,
-                                duration_hours: pkg.duration_hours,
-                                status: 'unused',
-                            });
+                            if (pkg) {
+                                const voucherCode = `WF${Date.now().toString(36).toUpperCase()}`;
+                                const username = `wifi_${voucherCode}`;
+                                const password = Math.random().toString(36).substring(2, 8).toUpperCase();
 
-                            console.log(`Voucher created: ${voucherCode} (${username}/${password})`);
+                                await supabase.from('wifi_vouchers').insert({
+                                    code: voucherCode,
+                                    username: username,
+                                    password: password,
+                                    package_id: pkg.id,
+                                    package_name: pkg.name,
+                                    payment_id: payment.id,
+                                    duration_hours: pkg.duration_hours,
+                                    status: 'unused',
+                                });
 
-                            // Try to create MikroTik hotspot user
-                            try {
-                                const { createHotspotUser } = await import('@/lib/mikrotik');
-                                // Convert decimal hours to HH:MM:SS
-                                const totalMinutes = Math.round(pkg.duration_hours * 60);
-                                const hrs = Math.floor(totalMinutes / 60);
-                                const mins = totalMinutes % 60;
-                                const limitStr = `${String(hrs).padStart(2, '0')}:${String(mins).padStart(2, '0')}:00`;
-                            await createHotspotUser(
-                                    voucherCode,
-                                    password,
-                                    pkg.mikrotik_profile || 'default',
-                                    limitStr
-                                );
-                                console.log('MikroTik user created:', username);
-                            } catch (mikrotikError) {
-                                console.error('MikroTik user creation failed (will work when router is online):', mikrotikError);
+                                console.log(`Voucher created: ${voucherCode} (${username}/${password})`);
+
+                                // Try to create MikroTik hotspot user
+                                try {
+                                    const { createHotspotUser } = await import('@/lib/mikrotik');
+                                    const totalMinutes = Math.round(pkg.duration_hours * 60);
+                                    const hrs = Math.floor(totalMinutes / 60);
+                                    const mins = totalMinutes % 60;
+                                    const limitStr = `${String(hrs).padStart(2, '0')}:${String(mins).padStart(2, '0')}:00`;
+                                    await createHotspotUser(
+                                        voucherCode,
+                                        password,
+                                        pkg.mikrotik_profile || 'default',
+                                        limitStr
+                                    );
+                                    console.log('MikroTik user created:', username);
+                                } catch (mikrotikError) {
+                                    console.error('MikroTik user creation failed (will work when router is online):', mikrotikError);
+                                }
                             }
                         }
                     } catch (voucherError) {

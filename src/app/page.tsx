@@ -51,6 +51,14 @@ export default function CaptivePortal() {
     const [searchResult, setSearchResult] = useState<string | null>(null);
     const [connectCountdown, setConnectCountdown] = useState(0);
     const countdownRef = useRef<NodeJS.Timeout | null>(null);
+    // Session tracking
+    const [sessionExpiry, setSessionExpiry] = useState<Date | null>(null);
+    const [sessionRemaining, setSessionRemaining] = useState('');
+    const [showExpiryBanner, setShowExpiryBanner] = useState(false);
+    const [showExpiredModal, setShowExpiredModal] = useState(false);
+    const [usageWarningShown, setUsageWarningShown] = useState(false);
+    const sessionTimerRef = useRef<NodeJS.Timeout | null>(null);
+    const [lastPurchasePhone, setLastPurchasePhone] = useState('');
 
     const businessName = process.env.NEXT_PUBLIC_BUSINESS_NAME || 'AlphaBN';
     const businessPhone = process.env.NEXT_PUBLIC_BUSINESS_PHONE || '0720316175';
@@ -99,6 +107,7 @@ export default function CaptivePortal() {
             const data = await res.json();
             if (res.ok && data.success) {
                 setShowPaymentModal(false);
+                setLastPurchasePhone(phoneNumber);
                 toast.success('Payment request sent! Check your phone.');
                 if (data.paymentId) pollPaymentStatus(data.paymentId);
             } else {
@@ -111,18 +120,20 @@ export default function CaptivePortal() {
         }
     };
 
-    // Start auto-connect countdown after payment
-    const startAutoConnect = useCallback((code: string, pass: string) => {
-        // Clear any existing countdown
+    // Start auto-connect countdown after payment (reduced to 10s for faster connection)
+    const startAutoConnect = useCallback((code: string, pass: string, durationHours?: number) => {
         if (countdownRef.current) clearInterval(countdownRef.current);
-        setConnectCountdown(35);
+        setConnectCountdown(10);
         countdownRef.current = setInterval(() => {
             setConnectCountdown(prev => {
                 if (prev <= 1) {
                     if (countdownRef.current) clearInterval(countdownRef.current);
-                    // Auto-connect!
                     toast.success('Connecting to WiFi...');
                     submitToMikroTik(code, pass);
+                    // Start session timer if we know the duration
+                    if (durationHours) {
+                        startSessionTimer(durationHours);
+                    }
                     return 0;
                 }
                 return prev - 1;
@@ -130,9 +141,83 @@ export default function CaptivePortal() {
         }, 1000);
     }, []);
 
-    // Cleanup countdown on unmount
+    // Session expiry timer
+    const startSessionTimer = (durationHours: number) => {
+        if (sessionTimerRef.current) clearInterval(sessionTimerRef.current);
+        const totalSeconds = durationHours * 3600;
+        const expiryTime = new Date(Date.now() + totalSeconds * 1000);
+        setSessionExpiry(expiryTime);
+        setShowExpiryBanner(true);
+        setUsageWarningShown(false);
+        setShowExpiredModal(false);
+
+        // Save to localStorage so it persists across page reloads
+        localStorage.setItem('wifi_session_expiry', expiryTime.toISOString());
+        localStorage.setItem('wifi_session_duration', String(totalSeconds));
+
+        sessionTimerRef.current = setInterval(() => {
+            const now = Date.now();
+            const remaining = expiryTime.getTime() - now;
+            const totalMs = totalSeconds * 1000;
+            const usedPercent = ((totalMs - remaining) / totalMs) * 100;
+
+            if (remaining <= 0) {
+                // EXPIRED!
+                if (sessionTimerRef.current) clearInterval(sessionTimerRef.current);
+                setSessionRemaining('EXPIRED');
+                setShowExpiredModal(true);
+                setShowExpiryBanner(false);
+                toast.error('⏰ Your WiFi package has expired!', { duration: 8000 });
+                localStorage.removeItem('wifi_session_expiry');
+                localStorage.removeItem('wifi_session_duration');
+                return;
+            }
+
+            // 95% usage warning
+            if (usedPercent >= 95 && !usageWarningShown) {
+                setUsageWarningShown(true);
+                toast('⚠️ Your WiFi package is almost finished! Less than 5% remaining.', { icon: '⏰', duration: 10000 });
+            }
+
+            // Format remaining time
+            const totalRemainSec = Math.floor(remaining / 1000);
+            const h = Math.floor(totalRemainSec / 3600);
+            const m = Math.floor((totalRemainSec % 3600) / 60);
+            const s = totalRemainSec % 60;
+            if (h > 0) {
+                setSessionRemaining(`${h}h ${m}m ${s}s`);
+            } else if (m > 0) {
+                setSessionRemaining(`${m}m ${s}s`);
+            } else {
+                setSessionRemaining(`${s}s`);
+            }
+        }, 1000);
+    };
+
+    // Restore session timer from localStorage on mount
     useEffect(() => {
-        return () => { if (countdownRef.current) clearInterval(countdownRef.current); };
+        const savedExpiry = localStorage.getItem('wifi_session_expiry');
+        const savedDuration = localStorage.getItem('wifi_session_duration');
+        if (savedExpiry && savedDuration) {
+            const expiry = new Date(savedExpiry);
+            const remaining = expiry.getTime() - Date.now();
+            if (remaining > 0) {
+                setSessionExpiry(expiry);
+                setShowExpiryBanner(true);
+                const totalSeconds = parseFloat(savedDuration);
+                // Restart the timer with remaining time
+                const remainingHours = remaining / (1000 * 3600);
+                startSessionTimer(remainingHours);
+            } else {
+                // Already expired
+                localStorage.removeItem('wifi_session_expiry');
+                localStorage.removeItem('wifi_session_duration');
+            }
+        }
+        return () => {
+            if (countdownRef.current) clearInterval(countdownRef.current);
+            if (sessionTimerRef.current) clearInterval(sessionTimerRef.current);
+        };
     }, []);
 
     const pollPaymentStatus = async (paymentId: number) => {
@@ -145,21 +230,22 @@ export default function CaptivePortal() {
                 if (data.status === 'completed') {
                     const code = data.voucher?.code || '';
                     const pass = data.voucher?.password || '';
+                    const durationHours = data.voucher?.duration_hours || 0;
                     setVoucherResult({ code, password: pass });
                     setShowSuccessModal(true);
-                    toast.success('Payment confirmed!');
-                    // Start auto-connect countdown (wait for MikroTik sync)
-                    startAutoConnect(code, pass);
+                    toast.success('Payment confirmed! Auto-connecting...');
+                    // Start auto-connect with shorter countdown + session tracking
+                    startAutoConnect(code, pass, durationHours);
                     return;
-                } else if (data.status === 'failed') {
+                } else if (data.status === 'failed' || data.status === 'cancelled') {
                     toast.error('Payment failed or cancelled.');
                     return;
                 }
             } catch { /* continue */ }
-            if (attempts < 30) setTimeout(check, 5000);
-            else toast.error('Verification timed out. Use transaction search.');
+            if (attempts < 60) setTimeout(check, 3000);
+            else toast.error('Verification timed out. Use Already Paid tab.');
         };
-        setTimeout(check, 5000);
+        setTimeout(check, 3000);
     };
 
     const handleSearch = async () => {
@@ -259,6 +345,29 @@ export default function CaptivePortal() {
 
             {/* Content */}
             <div className="portal-content">
+
+                {/* ========== SESSION TIMER BANNER ========== */}
+                {showExpiryBanner && sessionRemaining && (
+                    <div className="w-full max-w-lg mb-4 px-4 py-3 rounded-2xl flex items-center justify-between" style={{
+                        background: sessionRemaining.includes('m') && !sessionRemaining.includes('h')
+                            ? 'linear-gradient(135deg, rgba(245,158,11,0.15), rgba(239,68,68,0.1))'
+                            : 'linear-gradient(135deg, rgba(16,185,129,0.12), rgba(6,182,212,0.08))',
+                        border: sessionRemaining.includes('m') && !sessionRemaining.includes('h')
+                            ? '1px solid rgba(245,158,11,0.3)'
+                            : '1px solid rgba(16,185,129,0.2)',
+                    }}>
+                        <div className="flex items-center gap-2">
+                            <FiClock className={sessionRemaining.includes('m') && !sessionRemaining.includes('h') ? 'text-amber-400' : 'text-emerald-400'} size={16} />
+                            <span className="text-white text-xs font-bold">Session Active</span>
+                        </div>
+                        <div className="text-right">
+                            <span className={`font-mono font-extrabold text-sm ${sessionRemaining.includes('m') && !sessionRemaining.includes('h') ? 'text-amber-400' : 'text-emerald-400'}`}>
+                                {sessionRemaining}
+                            </span>
+                            <span className="text-slate-500 text-[10px] ml-1.5">remaining</span>
+                        </div>
+                    </div>
+                )}
 
                 {/* ========== STUNNING HERO HEADER ========== */}
                 <div className="w-full max-w-lg mb-5 relative">
@@ -694,6 +803,39 @@ export default function CaptivePortal() {
                             >
                                 Close
                             </button>
+                        </div>
+                    </div>
+                </div>
+            )}
+
+            {/* ========== EXPIRED MODAL ========== */}
+            {showExpiredModal && (
+                <div className="fixed inset-0 z-50 flex items-center justify-center p-4" style={{ background: 'rgba(0,0,0,0.85)', backdropFilter: 'blur(16px)' }}>
+                    <div className="relative w-full max-w-md rounded-3xl overflow-hidden" style={{ background: 'linear-gradient(160deg, #0d1117 0%, #080c14 100%)', border: '1px solid rgba(239,68,68,0.2)', boxShadow: '0 30px 80px rgba(0,0,0,0.7), 0 0 60px rgba(239,68,68,0.1)' }}>
+                        <div className="h-1.5 w-full bg-gradient-to-r from-red-500 via-orange-500 to-red-500" />
+                        <div className="p-8 text-center">
+                            <div className="relative w-20 h-20 mx-auto mb-5">
+                                <div className="absolute inset-0 rounded-full bg-red-500/20 animate-ping" style={{ animationDuration: '1.5s' }} />
+                                <div className="relative w-20 h-20 rounded-full bg-gradient-to-br from-red-500 to-orange-500 flex items-center justify-center" style={{ boxShadow: '0 0 40px rgba(239,68,68,0.4)' }}>
+                                    <FiClock className="text-white" size={36} />
+                                </div>
+                            </div>
+                            <h3 className="text-2xl font-extrabold text-white mb-2">Package Expired</h3>
+                            <p className="text-slate-400 text-sm mb-6">Your WiFi session has ended. Purchase a new package to continue browsing.</p>
+                            <div className="flex gap-3">
+                                <button
+                                    onClick={() => { setShowExpiredModal(false); window.scrollTo({ top: 0, behavior: 'smooth' }); }}
+                                    className="flex-1 py-3.5 rounded-xl font-bold text-white" style={{ background: 'linear-gradient(135deg, #10b981, #059669)', boxShadow: '0 8px 25px rgba(16,185,129,0.3)' }}
+                                >
+                                    ⚡ Buy New Package
+                                </button>
+                                <button
+                                    onClick={() => setShowExpiredModal(false)}
+                                    className="flex-1 py-3.5 bg-white/5 text-slate-300 rounded-xl font-semibold border border-white/10 hover:bg-white/10 transition-all"
+                                >
+                                    Close
+                                </button>
+                            </div>
                         </div>
                     </div>
                 </div>
