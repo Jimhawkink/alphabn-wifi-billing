@@ -567,3 +567,66 @@ export async function getReportSummary(fromDate: string, toDate: string) {
 
     return { payments, sessions, vouchers };
 }
+
+// ============================================
+// ACTIVE SESSIONS (from vouchers + payments)
+// ============================================
+
+export interface ActiveVoucherSession {
+    id: number;
+    code: string;
+    password: string;
+    package_id: number;
+    package_name: string;
+    duration_hours: number;
+    status: string;
+    activated_at: string;
+    expires_at: string;
+    created_at: string;
+    phone_number?: string;
+    mac_address?: string;
+    ip_address?: string;
+    speed_limit?: string;
+    mikrotik_profile?: string;
+    payment_id?: number;
+}
+
+export async function getActiveVoucherSessions(): Promise<ActiveVoucherSession[]> {
+    const { data, error } = await supabase
+        .from('wifi_vouchers')
+        .select('*, wifi_payments(phone_number, mac_address, ip_address), wifi_packages(speed_limit, mikrotik_profile)')
+        .eq('status', 'active')
+        .not('activated_at', 'is', null)
+        .order('activated_at', { ascending: false });
+
+    if (error) throw error;
+
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    return (data || []).map((v: any) => ({
+        id: v.id,
+        code: v.code,
+        password: v.password,
+        package_id: v.package_id,
+        package_name: v.package_name,
+        duration_hours: v.duration_hours,
+        status: v.status,
+        activated_at: v.activated_at,
+        expires_at: v.expires_at,
+        created_at: v.created_at,
+        phone_number: v.wifi_payments?.phone_number || v.phone_number || '',
+        mac_address: v.wifi_payments?.mac_address || '',
+        ip_address: v.wifi_payments?.ip_address || '',
+        speed_limit: v.wifi_packages?.speed_limit || '',
+        mikrotik_profile: v.wifi_packages?.mikrotik_profile || '',
+        payment_id: v.payment_id,
+    }));
+}
+
+export async function revokeVoucherSession(voucherId: number) {
+    const { error } = await supabase
+        .from('wifi_vouchers')
+        .update({ status: 'revoked' })
+        .eq('id', voucherId);
+
+    if (error) throw error;
+}
