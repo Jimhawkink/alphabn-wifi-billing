@@ -173,9 +173,9 @@ export default function CaptivePortal() {
                     // DON'T activate voucher here — wait until connect time
                     // This prevents the session timer from starting 35s too early
 
-                    // Wait 15s for MikroTik sync to create the hotspot user
-                    // (MikroTik router fetches /api/mikrotik/sync every ~30s)
-                    setConnectCountdown(15);
+                    // Wait 20s for MikroTik sync to create the hotspot user
+                    // (MikroTik router fetches /api/mikrotik/sync every ~15s)
+                    setConnectCountdown(20);
                     const countdown = setInterval(() => {
                         setConnectCountdown(prev => {
                             if (prev <= 1) {
@@ -779,7 +779,7 @@ export default function CaptivePortal() {
                                         Auto-connecting in {connectCountdown}s...
                                     </div>
                                     <div className="mx-6 h-1.5 rounded-full overflow-hidden" style={{ background: 'rgba(255,255,255,0.1)' }}>
-                                        <div className="h-full rounded-full bg-gradient-to-r from-emerald-500 to-cyan-400 transition-all" style={{ width: `${((15 - connectCountdown) / 15) * 100}%` }} />
+                                        <div className="h-full rounded-full bg-gradient-to-r from-emerald-500 to-cyan-400 transition-all" style={{ width: `${((20 - connectCountdown) / 20) * 100}%` }} />
                                     </div>
                                 </div>
                             ) : (
