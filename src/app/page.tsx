@@ -173,9 +173,9 @@ export default function CaptivePortal() {
                     // DON'T activate voucher here — wait until connect time
                     // This prevents the session timer from starting 35s too early
 
-                    // Wait 35s for MikroTik sync to create the hotspot user
+                    // Wait 15s for MikroTik sync to create the hotspot user
                     // (MikroTik router fetches /api/mikrotik/sync every ~30s)
-                    setConnectCountdown(35);
+                    setConnectCountdown(15);
                     const countdown = setInterval(() => {
                         setConnectCountdown(prev => {
                             if (prev <= 1) {
@@ -771,23 +771,33 @@ export default function CaptivePortal() {
                             </div>
                         </div>
 
-                        <div className="flex gap-3">
+                        <div className="flex flex-col gap-3">
+                            {connectCountdown > 0 ? (
+                                <div className="w-full py-4 rounded-xl font-semibold text-center" style={{ background: 'rgba(16,185,129,0.1)', border: '1px solid rgba(16,185,129,0.2)' }}>
+                                    <div className="flex items-center justify-center gap-2 text-emerald-400 text-sm font-bold mb-2">
+                                        <div className="w-4 h-4 border-2 border-emerald-400/30 border-t-emerald-400 rounded-full animate-spin" />
+                                        Auto-connecting in {connectCountdown}s...
+                                    </div>
+                                    <div className="mx-6 h-1.5 rounded-full overflow-hidden" style={{ background: 'rgba(255,255,255,0.1)' }}>
+                                        <div className="h-full rounded-full bg-gradient-to-r from-emerald-500 to-cyan-400 transition-all" style={{ width: `${((15 - connectCountdown) / 15) * 100}%` }} />
+                                    </div>
+                                </div>
+                            ) : (
+                                <button
+                                    onClick={() => {
+                                        setShowSuccessModal(false);
+                                    }}
+                                    className="portal-btn portal-btn-green w-full !py-3.5"
+                                >
+                                    ✅ Connected!
+                                </button>
+                            )}
                             <button
                                 onClick={() => {
                                     if (countdownRef.current) clearInterval(countdownRef.current);
                                     setShowSuccessModal(false);
-                                    connectToWiFi(voucherResult.code, voucherResult.password);
                                 }}
-                                className="portal-btn portal-btn-green flex-1 !py-3.5"
-                            >
-                                ⚡ {connectCountdown > 0 ? `Connect Now (${connectCountdown}s)` : 'Connect Now'}
-                            </button>
-                            <button
-                                onClick={() => {
-                                    if (countdownRef.current) clearInterval(countdownRef.current);
-                                    setShowSuccessModal(false);
-                                }}
-                                className="flex-1 py-3.5 bg-white/5 text-slate-300 rounded-xl font-semibold border border-white/10 hover:bg-white/10 transition-all"
+                                className="w-full py-3 bg-white/5 text-slate-400 rounded-xl font-medium text-sm border border-white/10 hover:bg-white/10 transition-all"
                             >
                                 Close
                             </button>
