@@ -8,6 +8,7 @@ type VoucherRow = {
     code: string;
     status: 'unused' | 'active' | 'expired' | 'revoked';
     duration_hours: number;
+    activated_at: string | null;
     expires_at: string | null;
     payment_id: number | null;
     compensated_hours?: number;
@@ -49,7 +50,7 @@ export async function POST(request: NextRequest) {
 
         const { data: voucher, error: voucherErr } = await supabase
             .from('wifi_vouchers')
-            .select('id, code, status, duration_hours, expires_at, payment_id, compensated_hours, wifi_payments(id, phone_number, status)')
+            .select('id, code, status, duration_hours, activated_at, expires_at, payment_id, compensated_hours, wifi_payments(id, phone_number, status)')
             .eq('code', voucherCode)
             .single();
         if (voucherErr || !voucher) {
@@ -77,20 +78,36 @@ export async function POST(request: NextRequest) {
         const now = new Date();
         const outageStart = new Date(outage.starts_at);
         const outageEnd = new Date(outage.ends_at);
-        const voucherActivated = new Date(v.expires_at ? (new Date(v.expires_at).getTime() - v.duration_hours * 3600000) : now.getTime() - v.duration_hours * 3600000);
+        const voucherActivated = v.activated_at
+            ? new Date(v.activated_at)
+            : new Date(v.expires_at ? (new Date(v.expires_at).getTime() - v.duration_hours * 3600000) : now.getTime() - v.duration_hours * 3600000);
         const voucherEnd = new Date(v.expires_at || now.toISOString());
         const overlapHours = calcOverlapHours(voucherActivated, voucherEnd, outageStart, outageEnd);
 
         const perVoucherMax = Math.min(24, Math.max(2, Math.floor(v.duration_hours * 0.5)));
         const alreadyCredited = Number(v.compensated_hours || 0);
         const remainingCap = Math.max(0, perVoucherMax - alreadyCredited);
-        const effectiveHours = Math.max(0, Math.min(requestedHours, overlapHours, remainingCap));
+        const expiredAgoHours = v.expires_at
+            ? (now.getTime() - new Date(v.expires_at).getTime()) / (1000 * 60 * 60)
+            : Number.POSITIVE_INFINITY;
+        const qualifiesManualRecovery = (
+            v.status === 'expired'
+            && expiredAgoHours >= 0
+            && expiredAgoHours <= 7 * 24
+        );
+        const manualRecoveryMax = Math.min(12, Math.max(1, Math.floor(v.duration_hours * 0.25)));
+        const overlapLimitedHours = Math.min(requestedHours, overlapHours, remainingCap);
+        const manualLimitedHours = qualifiesManualRecovery
+            ? Math.min(requestedHours, manualRecoveryMax, remainingCap)
+            : 0;
+        const effectiveHours = Math.max(0, overlapLimitedHours, manualLimitedHours);
 
         if (effectiveHours < 0.25) {
             return NextResponse.json({
-                error: 'No eligible recovery hours left (no overlap or cap reached)',
+                error: 'No eligible recovery hours left. Voucher may be outside outage window and not within manual recovery period.',
                 overlap_hours: overlapHours,
                 cap_remaining_hours: remainingCap,
+                manual_recovery_eligible: qualifiesManualRecovery,
             }, { status: 400 });
         }
 
@@ -141,6 +158,7 @@ export async function POST(request: NextRequest) {
             granted_hours: effectiveHours,
             overlap_hours: overlapHours,
             cap_remaining_hours: Math.max(0, remainingCap - effectiveHours),
+            used_manual_recovery: overlapLimitedHours < 0.25 && manualLimitedHours > 0,
         });
     } catch (error) {
         return NextResponse.json({ error: String(error) }, { status: 500 });

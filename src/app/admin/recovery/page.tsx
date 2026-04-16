@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react';
 import { FiShield, FiClock, FiPlusCircle, FiRefreshCw } from 'react-icons/fi';
 import toast from 'react-hot-toast';
+import { getWifiVouchers, WifiVoucher } from '@/lib/supabase';
 
 type Outage = {
     id: number;
@@ -29,6 +30,7 @@ type LedgerEntry = {
 export default function RecoveryPage() {
     const [outages, setOutages] = useState<Outage[]>([]);
     const [ledger, setLedger] = useState<LedgerEntry[]>([]);
+    const [expiredVouchers, setExpiredVouchers] = useState<WifiVoucher[]>([]);
     const [loading, setLoading] = useState(true);
     const [savingOutage, setSavingOutage] = useState(false);
     const [compensating, setCompensating] = useState(false);
@@ -49,16 +51,21 @@ export default function RecoveryPage() {
     const loadData = async () => {
         setLoading(true);
         try {
-            const [outageRes, ledgerRes] = await Promise.all([
+            const [outageRes, ledgerRes, expired] = await Promise.all([
                 fetch('/api/recovery/outages', { cache: 'no-store' }),
                 fetch('/api/recovery/ledger', { cache: 'no-store' }),
+                getWifiVouchers('expired').catch(() => []),
             ]);
             const outageJson = await outageRes.json();
             const ledgerJson = await ledgerRes.json();
             setOutages(outageJson.outages || []);
             setLedger(ledgerJson.entries || []);
+            setExpiredVouchers(expired);
             if (!outageId && outageJson.outages?.length) {
                 setOutageId(outageJson.outages[0].id);
+            }
+            if (!voucherCode && expired.length) {
+                setVoucherCode(expired[0].code);
             }
         } catch (e) {
             toast.error(`Failed loading recovery data: ${String(e)}`);
@@ -183,7 +190,14 @@ export default function RecoveryPage() {
                         <FiClock size={16} className="text-emerald-600" /> Compensate Voucher
                     </h2>
                     <div className="space-y-3">
-                        <input placeholder="Voucher code (e.g. WFABC123)" value={voucherCode} onChange={(e) => setVoucherCode(e.target.value.toUpperCase())} className={inputCls} />
+                        <select value={voucherCode} onChange={(e) => setVoucherCode(e.target.value)} className={inputCls}>
+                            <option value="">Select expired voucher</option>
+                            {expiredVouchers.map((v) => (
+                                <option key={v.id} value={v.code}>
+                                    {v.code} - {v.package_name} {v.phone_number ? `(${v.phone_number})` : ''}
+                                </option>
+                            ))}
+                        </select>
                         <select value={outageId} onChange={(e) => setOutageId(Number(e.target.value))} className={inputCls}>
                             <option value={0}>Select outage</option>
                             {outages
@@ -195,6 +209,9 @@ export default function RecoveryPage() {
                                 ))}
                         </select>
                         <input type="number" min={0.25} step={0.25} value={requestedHours} onChange={(e) => setRequestedHours(Number(e.target.value) || 0)} className={inputCls} />
+                        <p className="text-xs text-gray-500">
+                            Recovery applies outage overlap first. If no overlap exists, a capped manual recovery can still apply for recently expired paid vouchers.
+                        </p>
                         <input placeholder="Compensation reason" value={compReason} onChange={(e) => setCompReason(e.target.value)} className={inputCls} />
                         <textarea placeholder="Admin note (optional)" value={adminNote} onChange={(e) => setAdminNote(e.target.value)} className={inputCls} rows={2} />
                         <button onClick={handleCompensate} disabled={compensating} className="px-4 py-2.5 rounded-xl bg-emerald-600 text-white text-sm font-medium hover:bg-emerald-700 disabled:opacity-50">
