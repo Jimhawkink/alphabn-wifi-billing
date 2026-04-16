@@ -58,6 +58,27 @@ export async function POST(request: NextRequest) {
                 await activateVoucher(voucher.id, voucher.duration_hours);
             }
 
+            // Calculate remaining time for active/compensated vouchers
+            let effectiveDurationHours = voucher.duration_hours || 1;
+            if (voucher.status === 'active' && voucher.expires_at) {
+                const remainingMs = new Date(voucher.expires_at).getTime() - Date.now();
+                if (remainingMs > 0) {
+                    effectiveDurationHours = Math.max(0.1, remainingMs / (1000 * 60 * 60));
+                }
+            }
+
+            // For active (recovered/compensated) vouchers, force MikroTik re-sync
+            // This ensures the router recreates the user with correct remaining time
+            if (voucher.status === 'active') {
+                try {
+                    const { supabase } = await import('@/lib/supabase');
+                    await supabase.from('wifi_vouchers').update({ mikrotik_synced: false }).eq('id', voucher.id);
+                    console.log(`[LOGIN] Forced mikrotik_synced=false for active voucher ${voucher.code}`);
+                } catch (e) {
+                    console.warn('[LOGIN] Failed to set mikrotik_synced=false:', e);
+                }
+            }
+
             // Create session record
             try {
                 await createWifiSession({
@@ -67,7 +88,7 @@ export async function POST(request: NextRequest) {
                     mac_address: mac,
                     ip_address: ip,
                     package_name: voucher.package_name,
-                    duration_hours: voucher.duration_hours,
+                    duration_hours: effectiveDurationHours,
                 });
             } catch (sessionError) {
                 console.error('Session creation error:', sessionError);
@@ -84,6 +105,7 @@ export async function POST(request: NextRequest) {
                 username: voucher.code,
                 password: voucher.password,
                 mikrotikLoginUrl: loginUrl,
+                duration_hours: effectiveDurationHours,
             });
         }
 

@@ -144,6 +144,7 @@ export async function POST(request: NextRequest) {
                 status: nextStatus,
                 compensated_hours: alreadyCredited + effectiveHours,
                 last_compensated_at: now.toISOString(),
+                mikrotik_synced: false,  // Force re-sync so MikroTik recreates the user with new time
             })
             .eq('id', v.id)
             .select('id, code, status, expires_at, compensated_hours')

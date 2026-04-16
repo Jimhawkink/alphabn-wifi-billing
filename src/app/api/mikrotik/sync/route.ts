@@ -82,9 +82,21 @@ export async function GET(req: NextRequest) {
             const pkg = v.wifi_packages;
             const profile = pkg?.mikrotik_profile || 'default';
             
-            // Convert duration_hours to MikroTik uptime format
-            const durationHours = v.duration_hours || pkg?.duration_hours || 1;
-            const totalMinutes = Math.round(durationHours * 60);
+            // Calculate remaining time from expires_at (handles compensated/recovered vouchers)
+            const nowMs = Date.now();
+            const expiresMs = v.expires_at ? new Date(v.expires_at).getTime() : 0;
+            let remainingHours: number;
+            if (expiresMs > nowMs) {
+                // Voucher has future expiry — use remaining time
+                remainingHours = Math.max(0.1, (expiresMs - nowMs) / (1000 * 60 * 60));
+            } else if (v.status === 'unused') {
+                // Unused voucher — use original duration
+                remainingHours = v.duration_hours || pkg?.duration_hours || 1;
+            } else {
+                // Active voucher with no future expiry — use original duration
+                remainingHours = v.duration_hours || pkg?.duration_hours || 1;
+            }
+            const totalMinutes = Math.round(remainingHours * 60);
             const hrs = Math.floor(totalMinutes / 60);
             const mins = totalMinutes % 60;
             const uptimeLimit = hrs > 0 ? `${hrs}h${mins > 0 ? mins + 'm' : ''}` : `${mins}m`;
@@ -102,6 +114,9 @@ export async function GET(req: NextRequest) {
             // Get MAC address from payment
             const mac = macMap[v.payment_id] || '';
 
+            // Remove old user first (needed for recovered/compensated vouchers)
+            // Then re-add with new remaining time
+            commands += `:do { /ip/hotspot/user/remove [find name=${v.code}] } on-error={}\n`;
             // Build command — speed limits are on PROFILES, not users
             // (rate-limit is NOT valid on /ip/hotspot/user/add — it causes silent failure!)
             const cmd = `:do { /ip/hotspot/user/add name=${v.code} password=${v.password} profile=${profile} limit-uptime=${uptimeLimit} comment="WiFi-voucher" } on-error={}\n`;

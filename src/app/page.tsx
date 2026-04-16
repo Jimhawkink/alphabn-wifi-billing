@@ -293,8 +293,30 @@ export default function CaptivePortal() {
             });
             const data = await res.json();
             if (res.ok && data.success) {
-                toast.success('Connecting to WiFi...');
-                connectToWiFi(data.username, data.password, data.duration_hours);
+                // For recovered/active vouchers, wait for MikroTik sync to recreate the user
+                // (sync runs every ~30s on the router)
+                const durationHours = data.duration_hours || 0;
+                if (durationHours > 0) {
+                    const totalSeconds = durationHours * 3600;
+                    const expiryTime = new Date(Date.now() + totalSeconds * 1000);
+                    localStorage.setItem('wifi_session_expiry', expiryTime.toISOString());
+                    localStorage.setItem('wifi_session_duration', String(totalSeconds));
+                }
+                toast.success('Syncing with router, please wait...');
+                // Wait 35s for MikroTik sync to recreate the hotspot user
+                // (router polls /api/mikrotik/sync every ~30s)
+                setConnectCountdown(35);
+                const countdown = setInterval(() => {
+                    setConnectCountdown(prev => {
+                        if (prev <= 1) {
+                            clearInterval(countdown);
+                            connectToWiFi(data.username, data.password, durationHours);
+                            return 0;
+                        }
+                        return prev - 1;
+                    });
+                }, 1000);
+                countdownRef.current = countdown;
             } else { toast.error(data.message || 'Invalid voucher'); }
         } catch { toast.error('Connection error.'); }
         finally { setIsProcessing(false); }
