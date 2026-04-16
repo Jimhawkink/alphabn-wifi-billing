@@ -5,7 +5,7 @@ import { useRouter, usePathname } from 'next/navigation';
 import Link from 'next/link';
 import {
     FiWifi, FiGrid, FiPackage, FiDollarSign, FiUsers,
-    FiTag, FiSettings, FiLogOut, FiMenu, FiActivity, FiBarChart2,
+    FiTag, FiSettings, FiLogOut, FiMenu, FiActivity, FiBarChart2, FiShield,
     FiChevronLeft, FiChevronRight
 } from 'react-icons/fi';
 
@@ -19,6 +19,7 @@ const navItems = [
     { href: '/admin/traffic', icon: FiActivity, label: 'Traffic' },
     { href: '/admin/reports', icon: FiBarChart2, label: 'Reports' },
     { href: '/admin/vouchers', icon: FiTag, label: 'Vouchers' },
+    { href: '/admin/recovery', icon: FiShield, label: 'Recovery' },
     { href: '/admin/settings', icon: FiSettings, label: 'Settings' },
 ];
 
