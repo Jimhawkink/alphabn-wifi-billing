@@ -122,22 +122,21 @@ export default function CaptivePortal() {
     // STEP 3: On page reload (expiry redirect), detect & show expired
     // ============================================================
 
-    // Submit login to MikroTik — activates voucher, saves session, then redirects
-    const connectToWiFi = async (user: string, pass: string, durationHours?: number) => {
-        // STEP A: Activate the voucher NOW (right before connecting)
-        try {
-            await fetch('/api/mikrotik/login', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ code: user, mac: macAddress, ip: ipAddress }),
-            });
-            console.log('[AutoConnect] Voucher activated right before connect');
-        } catch (e) {
-            console.warn('[AutoConnect] Voucher activation failed:', e);
-        }
-
-        // STEP B: Save session to localStorage BEFORE redirect navigates away
-        if (durationHours && durationHours > 0) {
+    // Submit login to MikroTik — saves session to localStorage, then redirects.
+    // NOTE: Do NOT call /api/mikrotik/login here — that activates the voucher and
+    // creates a session record. It must only be called ONCE (in handleVoucherLogin
+    // or pollPaymentStatus). Calling it again here would reset the expiry timer.
+    const connectToWiFi = (user: string, pass: string, durationHours?: number, expiryIso?: string) => {
+        // Save session to localStorage BEFORE redirect navigates away.
+        // Use the provided expiryIso if available (set at activation time),
+        // otherwise fall back to calculating from durationHours now.
+        if (expiryIso) {
+            const expiry = new Date(expiryIso);
+            const totalSeconds = durationHours ? durationHours * 3600 : (expiry.getTime() - Date.now()) / 1000;
+            localStorage.setItem('wifi_session_expiry', expiry.toISOString());
+            localStorage.setItem('wifi_session_duration', String(Math.max(0, totalSeconds)));
+            console.log(`[WiFi] Session saved (from expiry): expires at ${expiry.toISOString()}`);
+        } else if (durationHours && durationHours > 0) {
             const totalSeconds = durationHours * 3600;
             const expiryTime = new Date(Date.now() + totalSeconds * 1000);
             localStorage.setItem('wifi_session_expiry', expiryTime.toISOString());
@@ -145,16 +144,18 @@ export default function CaptivePortal() {
             console.log(`[WiFi] Session saved: expires at ${expiryTime.toISOString()} (${durationHours}h)`);
         }
 
-        // STEP C: Redirect to MikroTik hotspot login URL (proven reliable method)
+        // Redirect to MikroTik hotspot login URL
         toast.success('Connecting to WiFi...');
+        const mikrotikHost = process.env.NEXT_PUBLIC_MIKROTIK_HOST || '192.168.88.1';
         setTimeout(() => {
-            const loginUrl = `http://192.168.88.1/login?username=${encodeURIComponent(user)}&password=${encodeURIComponent(pass)}&dst=${encodeURIComponent('http://www.google.com')}`;
+            const loginUrl = `http://${mikrotikHost}/login?username=${encodeURIComponent(user)}&password=${encodeURIComponent(pass)}&dst=${encodeURIComponent('http://www.google.com')}`;
             console.log('[WiFi] Redirecting to MikroTik login:', loginUrl);
             window.location.href = loginUrl;
         }, 300);
     };
 
-    // Poll payment status — on completion, wait for MikroTik sync + auto-connect
+    // Poll payment status — on completion, activate voucher ONCE, then wait for
+    // MikroTik sync to create the hotspot user before redirecting.
     const pollPaymentStatus = async (paymentId: number) => {
         let attempts = 0;
         const check = async () => {
@@ -170,8 +171,22 @@ export default function CaptivePortal() {
                     setShowSuccessModal(true);
                     toast.success('Payment confirmed! Syncing with router...');
 
-                    // DON'T activate voucher here — wait until connect time
-                    // This prevents the session timer from starting 35s too early
+                    // Activate the voucher ONCE here — this sets expires_at in Supabase
+                    // and marks mikrotik_synced=false so the router picks it up.
+                    let expiryIso: string | undefined;
+                    try {
+                        const loginRes = await fetch('/api/mikrotik/login', {
+                            method: 'POST',
+                            headers: { 'Content-Type': 'application/json' },
+                            body: JSON.stringify({ code, mac: macAddress, ip: ipAddress }),
+                        });
+                        const loginData = await loginRes.json();
+                        // Use the server-calculated expiry so the timer is accurate
+                        if (loginData.expires_at) expiryIso = loginData.expires_at;
+                        console.log('[PollPayment] Voucher activated, expires_at:', expiryIso);
+                    } catch (e) {
+                        console.warn('[PollPayment] Voucher activation failed:', e);
+                    }
 
                     // Wait 20s for MikroTik sync to create the hotspot user
                     // (MikroTik router fetches /api/mikrotik/sync every ~15s)
@@ -180,8 +195,7 @@ export default function CaptivePortal() {
                         setConnectCountdown(prev => {
                             if (prev <= 1) {
                                 clearInterval(countdown);
-                                // NOW activate + connect — MikroTik user should exist
-                                connectToWiFi(code, pass, durationHours);
+                                connectToWiFi(code, pass, durationHours, expiryIso);
                                 return 0;
                             }
                             return prev - 1;
@@ -293,15 +307,12 @@ export default function CaptivePortal() {
             });
             const data = await res.json();
             if (res.ok && data.success) {
-                // For recovered/active vouchers, wait for MikroTik sync to recreate the user
-                // (sync runs every ~30s on the router)
                 const durationHours = data.duration_hours || 0;
-                if (durationHours > 0) {
-                    const totalSeconds = durationHours * 3600;
-                    const expiryTime = new Date(Date.now() + totalSeconds * 1000);
-                    localStorage.setItem('wifi_session_expiry', expiryTime.toISOString());
-                    localStorage.setItem('wifi_session_duration', String(totalSeconds));
-                }
+                // Use server-provided expires_at so the timer matches the actual voucher expiry.
+                // Do NOT save to localStorage yet — wait until we're about to redirect,
+                // so the countdown starts from the moment the user actually connects.
+                const expiryIso: string | undefined = data.expires_at;
+
                 toast.success('Syncing with router, please wait...');
                 // Wait 35s for MikroTik sync to recreate the hotspot user
                 // (router polls /api/mikrotik/sync every ~30s)
@@ -310,7 +321,8 @@ export default function CaptivePortal() {
                     setConnectCountdown(prev => {
                         if (prev <= 1) {
                             clearInterval(countdown);
-                            connectToWiFi(data.username, data.password, durationHours);
+                            // connectToWiFi saves localStorage right before redirect
+                            connectToWiFi(data.username, data.password, durationHours, expiryIso);
                             return 0;
                         }
                         return prev - 1;
@@ -598,9 +610,40 @@ export default function CaptivePortal() {
                                         {foundVouchers.map((v) => (
                                             <button
                                                 key={v.id}
-                                                onClick={() => {
-                                                    toast.success('Connecting to WiFi...');
-                                                    connectToWiFi(v.code, v.password, v.duration_hours);
+                                                onClick={async () => {
+                                                    toast.success('Activating voucher...');
+                                                    // Activate the voucher first (same as handleVoucherLogin)
+                                                    let expiryIso: string | undefined;
+                                                    try {
+                                                        const res = await fetch('/api/mikrotik/login', {
+                                                            method: 'POST',
+                                                            headers: { 'Content-Type': 'application/json' },
+                                                            body: JSON.stringify({ code: v.code, mac: macAddress, ip: ipAddress }),
+                                                        });
+                                                        const data = await res.json();
+                                                        if (!res.ok || !data.success) {
+                                                            toast.error(data.message || 'Activation failed');
+                                                            return;
+                                                        }
+                                                        if (data.expires_at) expiryIso = data.expires_at;
+                                                    } catch {
+                                                        toast.error('Connection error. Try again.');
+                                                        return;
+                                                    }
+                                                    // Wait for MikroTik sync then connect
+                                                    toast.success('Syncing with router, please wait...');
+                                                    setConnectCountdown(35);
+                                                    const countdown = setInterval(() => {
+                                                        setConnectCountdown(prev => {
+                                                            if (prev <= 1) {
+                                                                clearInterval(countdown);
+                                                                connectToWiFi(v.code, v.password, v.duration_hours, expiryIso);
+                                                                return 0;
+                                                            }
+                                                            return prev - 1;
+                                                        });
+                                                    }, 1000);
+                                                    countdownRef.current = countdown;
                                                 }}
                                                 className="w-full p-3.5 bg-gradient-to-r from-emerald-500/10 to-cyan-500/10 border border-emerald-500/20 rounded-xl text-left hover:from-emerald-500/20 hover:to-cyan-500/20 transition-all group active:scale-[0.98]"
                                             >

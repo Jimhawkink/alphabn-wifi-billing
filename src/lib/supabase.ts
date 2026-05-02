@@ -330,6 +330,23 @@ export async function createWifiSession(session: {
     package_name: string;
     duration_hours: number;
 }) {
+    // If a session already exists for this voucher, update it instead of creating a duplicate.
+    // This prevents multiple active sessions with conflicting expiry times when a user
+    // re-enters their voucher code or the login endpoint is called more than once.
+    if (session.voucher_id) {
+        const { data: existing } = await supabase
+            .from('wifi_sessions')
+            .select('id')
+            .eq('voucher_id', session.voucher_id)
+            .eq('status', 'active')
+            .maybeSingle();
+
+        if (existing) {
+            // Session already exists — don't create another one
+            return existing as WifiSession;
+        }
+    }
+
     const expiresAt = new Date(Date.now() + session.duration_hours * 60 * 60 * 1000).toISOString();
     const { data, error } = await supabase
         .from('wifi_sessions')

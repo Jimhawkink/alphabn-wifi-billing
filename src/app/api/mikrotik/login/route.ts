@@ -99,6 +99,18 @@ export async function POST(request: NextRequest) {
             const mikrotikIp = process.env.MIKROTIK_HOST || '192.168.88.1';
             const loginUrl = `http://${mikrotikIp}/login?username=${encodeURIComponent(voucher.code)}&password=${encodeURIComponent(voucher.password)}&dst=http://www.google.com`;
 
+            // Re-fetch the voucher to get the authoritative expires_at after activation
+            let expiresAt: string | undefined;
+            try {
+                const { supabase: sb } = await import('@/lib/supabase');
+                const { data: fresh } = await sb
+                    .from('wifi_vouchers')
+                    .select('expires_at')
+                    .eq('id', voucher.id)
+                    .single();
+                expiresAt = fresh?.expires_at ?? undefined;
+            } catch { /* best effort */ }
+
             return NextResponse.json({
                 success: true,
                 message: 'Login successful! Connecting...',
@@ -106,6 +118,7 @@ export async function POST(request: NextRequest) {
                 password: voucher.password,
                 mikrotikLoginUrl: loginUrl,
                 duration_hours: effectiveDurationHours,
+                expires_at: expiresAt,
             });
         }
 
