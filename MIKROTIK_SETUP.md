@@ -75,7 +75,7 @@ Add your billing domain to the walled garden so users can access it before login
 ```
 /ip hotspot walled-garden ip add dst-host=your-app.vercel.app action=accept
 /ip hotspot walled-garden ip add dst-host=*.vercel.app action=accept
-/ip hotspot walled-garden ip add dst-host=enlqpifpxuecxxozyiak.supabase.co action=accept
+/ip hotspot walled-garden ip add dst-host=modpjabqnuhdlykmqmwk.supabase.co action=accept
 /ip hotspot walled-garden ip add dst-host=*.supabase.co action=accept
 ```
 

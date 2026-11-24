@@ -256,7 +256,7 @@ git push -u origin main
 
 | Variable | Value |
 |---|---|
-| `NEXT_PUBLIC_SUPABASE_URL` | `https://enlqpifpxuecxxozyiak.supabase.co` |
+| `NEXT_PUBLIC_SUPABASE_URL` | `https://modpjabqnuhdlykmqmwk.supabase.co` |
 | `NEXT_PUBLIC_SUPABASE_ANON_KEY` | (copy from your .env.local) |
 | `NEXT_PUBLIC_BUSINESS_NAME` | `AlphaBN` |
 | `NEXT_PUBLIC_BUSINESS_PHONE` | `0720316175` |
@@ -283,7 +283,7 @@ Replace `YOUR-APP.vercel.app` with your actual Vercel domain.
 ## PHASE 6: Set Up Supabase Tables
 
 1. Go to https://supabase.com/dashboard
-2. Open your project (`enlqpifpxuecxxozyiak`)
+2. Open your project (`modpjabqnuhdlykmqmwk`)
 3. Click **SQL Editor** (left sidebar)
 4. Copy ALL contents from `d:\Res Pos\AlphaPlusApp\WifiBilling\wifi_schema.sql`
 5. Paste into the SQL editor

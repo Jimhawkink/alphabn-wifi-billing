@@ -1,7 +1,7 @@
 -- =============================================
 -- AlphaBN WiFi Billing System - Database Schema
 -- Run this SQL in your Supabase SQL Editor
--- Project: https://enlqpifpxuecxxozyiak.supabase.co
+-- Project: https://modpjabqnuhdlykmqmwk.supabase.co
 -- =============================================
 
 -- 1. WiFi Packages Table
