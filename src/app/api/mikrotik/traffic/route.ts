@@ -147,46 +147,95 @@ export interface UnifiedTrafficRecord {
     startedAt: string;
     expiresAt: string;
     endedAt: string;
-    source: 'mikrotik_live' | 'mikrotik_registered' | 'supabase_session' | 'supabase_voucher';
+    source: 'mikrotik_live' | 'mikrotik_registered' | 'supabase_session' | 'supabase_voucher' | 'supabase_payment';
 }
 
 // Get live MikroTik traffic enriched with Supabase sessions, vouchers, M-Pesa payments & packages
 export async function GET(request: NextRequest) {
+    const apiStartMs = Date.now();
     try {
         const { searchParams } = request.nextUrl;
         const skipMikrotik = searchParams.get('skipMikrotik') === '1';
+        const isProbeOnly = searchParams.get('probe') === '1';
+
+        if (isProbeOnly) {
+            const dbStart = Date.now();
+            const dbRes = await supabase.from('wifi_packages').select('id').limit(1);
+            const supabaseMs = Date.now() - dbStart;
+
+            let mikrotikReachable = !skipMikrotik;
+            let mikrotikError: string | null = null;
+            const mkStart = Date.now();
+            if (!skipMikrotik) {
+                try {
+                    await withTimeout(getActiveHotspotUsers(), 1800, 'MikroTik probe');
+                } catch (err) {
+                    mikrotikReachable = false;
+                    mikrotikError = err instanceof Error ? err.message : String(err);
+                }
+            }
+            const mikrotikMs = skipMikrotik ? 0 : Date.now() - mkStart;
+
+            return NextResponse.json({
+                success: true,
+                probe: true,
+                mikrotikReachable,
+                mikrotikError,
+                latency: {
+                    supabaseMs,
+                    mikrotikMs,
+                    totalApiMs: Date.now() - apiStartMs,
+                    dbReachable: !dbRes.error,
+                    mikrotikReachable,
+                    checkedAt: new Date().toISOString(),
+                },
+            });
+        }
 
         let activeUsers: MikroTikActiveRaw[] = [];
         let allUsers: MikroTikUserRaw[] = [];
         let mikrotikReachable = !skipMikrotik;
         let mikrotikError: string | null = null;
+        let mikrotikMs = 0;
 
+        const mikrotikStart = Date.now();
         const mikrotikPromise = skipMikrotik
             ? Promise.resolve([[], []] as [MikroTikActiveRaw[], MikroTikUserRaw[]])
             : withTimeout(
                   Promise.all([getActiveHotspotUsers(), getHotspotUsers()]),
                   3500,
                   'MikroTik API'
-              ).catch((err) => {
-                  mikrotikReachable = false;
-                  mikrotikError = err instanceof Error ? err.message : String(err);
-                  console.warn('MikroTik not reachable:', mikrotikError);
-                  return [[], []] as [MikroTikActiveRaw[], MikroTikUserRaw[]];
-              });
+              )
+                  .then((res) => {
+                      mikrotikMs = Date.now() - mikrotikStart;
+                      return res;
+                  })
+                  .catch((err) => {
+                      mikrotikMs = Date.now() - mikrotikStart;
+                      mikrotikReachable = false;
+                      mikrotikError = err instanceof Error ? err.message : String(err);
+                      console.warn('MikroTik not reachable:', mikrotikError);
+                      return [[], []] as [MikroTikActiveRaw[], MikroTikUserRaw[]];
+                  });
 
-        const [
-            [mkActive, mkAll],
-            sessionsRes,
-            vouchersRes,
-            paymentsRes,
-            packagesRes,
-        ] = await Promise.all([
-            mikrotikPromise,
+        const dbStart = Date.now();
+        let supabaseMs = 0;
+        const dbPromise = Promise.all([
             supabase.from('wifi_sessions').select('*').order('started_at', { ascending: false }).limit(1000),
             supabase.from('wifi_vouchers').select('*').order('created_at', { ascending: false }).limit(1000),
             supabase.from('wifi_payments').select('*').order('created_at', { ascending: false }).limit(1000),
             supabase.from('wifi_packages').select('*').order('sort_order', { ascending: true }),
-        ]);
+            supabase.from('wifi_outage_events').select('*').order('starts_at', { ascending: false }).limit(200),
+            supabase.from('wifi_compensation_ledger').select('*').order('created_at', { ascending: false }).limit(500),
+        ]).then((res) => {
+            supabaseMs = Date.now() - dbStart;
+            return res;
+        });
+
+        const [
+            [mkActive, mkAll],
+            [sessionsRes, vouchersRes, paymentsRes, packagesRes, outagesRes, ledgerRes],
+        ] = await Promise.all([mikrotikPromise, dbPromise]);
 
         activeUsers = mkActive || [];
         allUsers = mkAll || [];
@@ -195,6 +244,9 @@ export async function GET(request: NextRequest) {
         const vouchers = (vouchersRes.data || []) as VoucherRow[];
         const payments = (paymentsRes.data || []) as PaymentRow[];
         const packages = (packagesRes.data || []) as PackageRow[];
+        const outagesSchemaReady = !outagesRes.error && !ledgerRes.error;
+        const outages = outagesRes.error ? [] : (outagesRes.data || []);
+        const compensations = ledgerRes.error ? [] : (ledgerRes.data || []);
 
         // Index lookup maps for fast O(1) enrichment
         const paymentById = new Map<number, PaymentRow>();
@@ -471,7 +523,14 @@ export async function GET(request: NextRequest) {
         });
 
         // 2d. Paid / activated vouchers that don't have a wifi_sessions row yet
+        const coveredPaymentIds = new Set<number>();
+        unifiedRecords.forEach((r) => {
+            const v = voucherByKey.get(r.voucherCode.toUpperCase());
+            if (v?.payment_id) coveredPaymentIds.add(v.payment_id);
+        });
+
         vouchers.forEach((voucher) => {
+            if (voucher.payment_id) coveredPaymentIds.add(voucher.payment_id);
             if (coveredVoucherIds.has(voucher.id)) return;
             if (voucher.status === 'unused' && !voucher.payment_id) return; // skip unissued bulk vouchers unless paid
 
@@ -480,6 +539,24 @@ export async function GET(request: NextRequest) {
                 voucher.package_id ?? payment?.package_id,
                 voucher.package_name || payment?.package_name
             );
+            const durHours = Number(voucher.duration_hours || pkg?.duration_hours || 0);
+            const actMs = voucher.activated_at ? new Date(voucher.activated_at).getTime() : 0;
+            const expMs = voucher.expires_at ? new Date(voucher.expires_at).getTime() : 0;
+
+            let uptimeSeconds = 0;
+            if (actMs > 0) {
+                const capEnd = expMs > actMs ? Math.min(Date.now(), expMs) : Date.now();
+                uptimeSeconds = Math.max(0, Math.floor((capEnd - actMs) / 1000));
+            } else if (voucher.status === 'expired' && durHours > 0) {
+                uptimeSeconds = Math.round(durHours * 3600);
+            }
+            const upH = Math.floor(uptimeSeconds / 3600);
+            const upM = Math.floor((uptimeSeconds % 3600) / 60);
+            const uptimeStr = upH >= 24
+                ? `${Math.floor(upH / 24)}d ${upH % 24}h`
+                : upH > 0
+                    ? `${upH}h ${upM}m`
+                    : `${upM}m`;
 
             unifiedRecords.push({
                 recordId: `vouch-${voucher.id}`,
@@ -494,11 +571,11 @@ export async function GET(request: NextRequest) {
                 packageName: pkg?.name || voucher.package_name || 'WiFi Package',
                 speedLimit: pkg?.speed_limit || '',
                 mikrotikProfile: pkg?.mikrotik_profile || 'default',
-                durationHours: Number(voucher.duration_hours || pkg?.duration_hours || 0),
+                durationHours: durHours,
                 address: payment?.ip_address || '',
                 macAddress: payment?.mac_address || '',
-                uptime: '0m',
-                uptimeSeconds: 0,
+                uptime: uptimeStr,
+                uptimeSeconds,
                 idleTime: '-',
                 server: 'supabase',
                 bytesIn: 0,
@@ -515,11 +592,63 @@ export async function GET(request: NextRequest) {
             });
         });
 
+        // 2e. Completed payments that have no linked voucher/session record yet
+        payments.forEach((payment) => {
+            if (payment.status !== 'completed') return;
+            if (coveredPaymentIds.has(payment.id)) return;
+            const pkg = resolvePackage(payment.package_id, payment.package_name);
+            const durHours = Number(pkg?.duration_hours || 0);
+            unifiedRecords.push({
+                recordId: `pay-${payment.id}`,
+                sessionId: `p-${payment.id}`,
+                user: resolveMpesaRef(payment) || payment.phone_number || `PAY-${payment.id}`,
+                voucherCode: '-',
+                phoneNumber: payment.phone_number || '',
+                mpesaReference: resolveMpesaRef(payment),
+                paymentMethod: payment.payment_method || 'mpesa',
+                amountPaid: Number(payment.amount || pkg?.price || 0),
+                paymentStatus: payment.status,
+                packageName: pkg?.name || payment.package_name || 'WiFi Package',
+                speedLimit: pkg?.speed_limit || '',
+                mikrotikProfile: pkg?.mikrotik_profile || 'default',
+                durationHours: durHours,
+                address: payment.ip_address || '',
+                macAddress: payment.mac_address || '',
+                uptime: '0m',
+                uptimeSeconds: 0,
+                idleTime: '-',
+                server: 'supabase',
+                bytesIn: 0,
+                bytesOut: 0,
+                totalBytes: 0,
+                packetsIn: 0,
+                packetsOut: 0,
+                status: 'paid',
+                isOnline: false,
+                startedAt: payment.completed_at || payment.created_at || new Date().toISOString(),
+                expiresAt: '',
+                endedAt: '',
+                source: 'supabase_payment',
+            });
+        });
+
         // Totals across live active & unified records
         const totalBytesIn = formattedActive.reduce((sum, u) => sum + u.bytesIn, 0);
         const totalBytesOut = formattedActive.reduce((sum, u) => sum + u.bytesOut, 0);
         const combinedBytesIn = unifiedRecords.reduce((sum, r) => sum + r.bytesIn, 0);
         const combinedBytesOut = unifiedRecords.reduce((sum, r) => sum + r.bytesOut, 0);
+
+        const paymentSummaries = payments.map((p) => ({
+            id: p.id,
+            phone_number: p.phone_number,
+            amount: Number(p.amount || 0),
+            package_name: p.package_name || '',
+            payment_method: p.payment_method || 'mpesa',
+            payment_reference: resolveMpesaRef(p),
+            status: p.status,
+            created_at: p.created_at || '',
+            completed_at: p.completed_at || '',
+        }));
 
         return NextResponse.json({
             success: true,
@@ -534,8 +663,20 @@ export async function GET(request: NextRequest) {
             combinedBytesOut,
             records: unifiedRecords,
             packages,
+            payments: paymentSummaries,
+            outages,
+            compensations,
+            outagesSchemaReady,
             paymentsCount: payments.length,
             sessionsCount: sessions.length,
+            latency: {
+                supabaseMs,
+                mikrotikMs,
+                totalApiMs: Date.now() - apiStartMs,
+                dbReachable: !packagesRes.error,
+                mikrotikReachable,
+                checkedAt: new Date().toISOString(),
+            },
             checkedAt: new Date().toISOString(),
         });
     } catch (error) {

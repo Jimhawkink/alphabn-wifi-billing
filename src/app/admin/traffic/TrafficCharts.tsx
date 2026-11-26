@@ -1,10 +1,11 @@
 'use client';
 
-import { useState, useMemo } from 'react';
+import { useState, useMemo, useEffect } from 'react';
 import {
     FiTrendingUp, FiActivity, FiPieChart,
     FiZap, FiAlertTriangle, FiArrowUpRight, FiArrowDownRight,
-    FiClock, FiSun, FiMoon, FiPackage, FiEye
+    FiClock, FiSun, FiMoon, FiPackage, FiEye,
+    FiChevronLeft, FiChevronRight, FiRefreshCw, FiServer
 } from 'react-icons/fi';
 
 export interface TrafficPoint {
@@ -23,6 +24,8 @@ export interface ComparisonPoint {
     previousTotal: number;
     currentDown: number;
     previousDown: number;
+    currentSessions?: number;
+    previousSessions?: number;
 }
 
 export interface PackageComparisonItem {
@@ -112,6 +115,16 @@ export interface PurchasedPackageSessionRow {
     expiresAt: string;
 }
 
+export interface LatencySample {
+    timestamp: string;
+    label: string;
+    clientRttMs: number;
+    supabaseMs: number;
+    mikrotikMs: number;
+    totalApiMs: number;
+    mikrotikReachable: boolean;
+}
+
 export function formatBytes(bytes: number): string {
     if (!bytes || bytes <= 0) return '0 B';
     const k = 1024;
@@ -136,6 +149,11 @@ export function TrafficLinearChart({
     const [showTotal, setShowTotal] = useState(true);
     const [showDown, setShowDown] = useState(true);
     const [showUp, setShowUp] = useState(true);
+    const [seriesMode, setSeriesMode] = useState<'auto' | 'bytes' | 'sessions' | 'revenue'>('auto');
+
+    const hasByteData = useMemo(() => points.some((p) => p.total > 0 || p.download > 0 || p.upload > 0), [points]);
+    const effectiveMode: 'bytes' | 'sessions' | 'revenue' =
+        seriesMode === 'auto' ? (hasByteData ? 'bytes' : 'sessions') : seriesMode;
 
     const W = 820;
     const H = 260;
@@ -147,7 +165,13 @@ export function TrafficLinearChart({
     const plotH = H - PAD_T - PAD_B;
 
     const maxVal = useMemo(() => {
-        if (!points.length) return 1024;
+        if (!points.length) return effectiveMode === 'bytes' ? 1024 : 10;
+        if (effectiveMode === 'sessions') {
+            return Math.max(...points.map((p) => p.sessions), 1);
+        }
+        if (effectiveMode === 'revenue') {
+            return Math.max(...points.map((p) => p.revenue), 10);
+        }
         const candidates: number[] = [];
         points.forEach((p) => {
             if (showTotal) candidates.push(p.total);
@@ -155,7 +179,13 @@ export function TrafficLinearChart({
             if (showUp) candidates.push(p.upload);
         });
         return Math.max(...candidates, 1024);
-    }, [points, showTotal, showDown, showUp]);
+    }, [points, showTotal, showDown, showUp, effectiveMode]);
+
+    const formatY = (val: number) => {
+        if (effectiveMode === 'sessions') return `${Math.round(val)}`;
+        if (effectiveMode === 'revenue') return `KSh ${Math.round(val).toLocaleString()}`;
+        return formatBytes(val);
+    };
 
     const getX = (i: number) => {
         if (points.length <= 1) return PAD_L + plotW / 2;
@@ -186,37 +216,66 @@ export function TrafficLinearChart({
                     <h2 className="text-base font-semibold text-gray-900 flex items-center gap-2">
                         <FiActivity className="text-emerald-600" size={17} />
                         {title}
+                        {seriesMode === 'auto' && !hasByteData && points.length > 0 && (
+                            <span className="px-2 py-0.5 rounded-full bg-blue-50 text-blue-700 border border-blue-200 text-[10px] font-semibold">
+                                Activity Mode (Router Offline)
+                            </span>
+                        )}
                     </h2>
                     <p className="text-xs text-gray-500 mt-0.5">{subtitle}</p>
                 </div>
                 <div className="flex items-center gap-2 flex-wrap">
-                    <button
-                        type="button"
-                        onClick={() => setShowTotal(!showTotal)}
-                        className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-medium border transition-all ${
-                            showTotal ? 'bg-emerald-50 text-emerald-700 border-emerald-200' : 'bg-gray-50 text-gray-400 border-gray-200'
-                        }`}
-                    >
-                        <span className="w-2 h-2 rounded-full bg-emerald-500" /> Total
-                    </button>
-                    <button
-                        type="button"
-                        onClick={() => setShowDown(!showDown)}
-                        className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-medium border transition-all ${
-                            showDown ? 'bg-cyan-50 text-cyan-700 border-cyan-200' : 'bg-gray-50 text-gray-400 border-gray-200'
-                        }`}
-                    >
-                        <span className="w-2 h-2 rounded-full bg-cyan-500" /> Download
-                    </button>
-                    <button
-                        type="button"
-                        onClick={() => setShowUp(!showUp)}
-                        className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-medium border transition-all ${
-                            showUp ? 'bg-violet-50 text-violet-700 border-violet-200' : 'bg-gray-50 text-gray-400 border-gray-200'
-                        }`}
-                    >
-                        <span className="w-2 h-2 rounded-full bg-violet-500" /> Upload
-                    </button>
+                    <div className="flex items-center gap-1 bg-gray-100 p-0.5 rounded-lg text-[11px]">
+                        {([
+                            ['auto', 'Auto'],
+                            ['bytes', 'Bytes'],
+                            ['sessions', 'Sessions'],
+                            ['revenue', 'Revenue'],
+                        ] as ['auto' | 'bytes' | 'sessions' | 'revenue', string][]).map(([m, lbl]) => (
+                            <button
+                                key={m}
+                                type="button"
+                                onClick={() => setSeriesMode(m)}
+                                className={`px-2 py-1 rounded-md font-medium transition-all ${
+                                    seriesMode === m ? 'bg-white text-gray-900 shadow-sm' : 'text-gray-500 hover:text-gray-800'
+                                }`}
+                            >
+                                {lbl}
+                            </button>
+                        ))}
+                    </div>
+
+                    {effectiveMode === 'bytes' && (
+                        <>
+                            <button
+                                type="button"
+                                onClick={() => setShowTotal(!showTotal)}
+                                className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-medium border transition-all ${
+                                    showTotal ? 'bg-emerald-50 text-emerald-700 border-emerald-200' : 'bg-gray-50 text-gray-400 border-gray-200'
+                                }`}
+                            >
+                                <span className="w-2 h-2 rounded-full bg-emerald-500" /> Total
+                            </button>
+                            <button
+                                type="button"
+                                onClick={() => setShowDown(!showDown)}
+                                className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-medium border transition-all ${
+                                    showDown ? 'bg-cyan-50 text-cyan-700 border-cyan-200' : 'bg-gray-50 text-gray-400 border-gray-200'
+                                }`}
+                            >
+                                <span className="w-2 h-2 rounded-full bg-cyan-500" /> Download
+                            </button>
+                            <button
+                                type="button"
+                                onClick={() => setShowUp(!showUp)}
+                                className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-medium border transition-all ${
+                                    showUp ? 'bg-violet-50 text-violet-700 border-violet-200' : 'bg-gray-50 text-gray-400 border-gray-200'
+                                }`}
+                            >
+                                <span className="w-2 h-2 rounded-full bg-violet-500" /> Upload
+                            </button>
+                        </>
+                    )}
                 </div>
             </div>
 
@@ -238,14 +297,14 @@ export function TrafficLinearChart({
                                     <span className="text-emerald-700 font-semibold">Total: {formatBytes(activePoint.total)}</span>
                                     <span className="text-cyan-700 font-semibold">↓ {formatBytes(activePoint.download)}</span>
                                     <span className="text-violet-700 font-semibold">↑ {formatBytes(activePoint.upload)}</span>
-                                    <span className="text-gray-600">{activePoint.sessions} session{activePoint.sessions === 1 ? '' : 's'}</span>
+                                    <span className="text-blue-700 font-semibold">{activePoint.sessions} session{activePoint.sessions === 1 ? '' : 's'}</span>
                                     {activePoint.revenue > 0 && (
                                         <span className="text-amber-700 font-semibold">KSh {activePoint.revenue.toLocaleString()}</span>
                                     )}
                                 </div>
                             </>
                         ) : (
-                            <span className="text-gray-400">Hover over any point on the chart to inspect exact traffic metrics</span>
+                            <span className="text-gray-400">Hover over any point on the chart to inspect exact metrics</span>
                         )}
                     </div>
 
@@ -281,26 +340,75 @@ export function TrafficLinearChart({
                                         strokeWidth={1}
                                     />
                                     <text x={PAD_L - 8} y={y + 3} textAnchor="end" fontSize="10" fill="#6b7280">
-                                        {formatBytes(val)}
+                                        {formatY(val)}
                                     </text>
                                 </g>
                             );
                         })}
 
-                        {/* Areas */}
-                        {showTotal && points.length > 1 && <path d={buildArea((p) => p.total)} fill="url(#areaTotal)" />}
-                        {showDown && points.length > 1 && <path d={buildArea((p) => p.download)} fill="url(#areaDown)" />}
-                        {showUp && points.length > 1 && <path d={buildArea((p) => p.upload)} fill="url(#areaUp)" />}
+                        {effectiveMode === 'bytes' ? (
+                            <>
+                                {showTotal && points.length > 1 && <path d={buildArea((p) => p.total)} fill="url(#areaTotal)" />}
+                                {showDown && points.length > 1 && <path d={buildArea((p) => p.download)} fill="url(#areaDown)" />}
+                                {showUp && points.length > 1 && <path d={buildArea((p) => p.upload)} fill="url(#areaUp)" />}
 
-                        {/* Linear Polylines */}
-                        {showTotal && points.length > 1 && (
-                            <polyline fill="none" stroke="#10b981" strokeWidth="2.5" strokeLinejoin="round" points={buildLine((p) => p.total)} />
-                        )}
-                        {showDown && points.length > 1 && (
-                            <polyline fill="none" stroke="#06b6d4" strokeWidth="2.2" strokeLinejoin="round" points={buildLine((p) => p.download)} />
-                        )}
-                        {showUp && points.length > 1 && (
-                            <polyline fill="none" stroke="#8b5cf6" strokeWidth="2" strokeLinejoin="round" strokeDasharray="5 3" points={buildLine((p) => p.upload)} />
+                                {showTotal && points.length > 1 && (
+                                    <polyline fill="none" stroke="#10b981" strokeWidth="2.5" strokeLinejoin="round" points={buildLine((p) => p.total)} />
+                                )}
+                                {showDown && points.length > 1 && (
+                                    <polyline fill="none" stroke="#06b6d4" strokeWidth="2.2" strokeLinejoin="round" points={buildLine((p) => p.download)} />
+                                )}
+                                {showUp && points.length > 1 && (
+                                    <polyline fill="none" stroke="#8b5cf6" strokeWidth="2" strokeLinejoin="round" strokeDasharray="5 3" points={buildLine((p) => p.upload)} />
+                                )}
+
+                                {points.length === 1 && showTotal && (
+                                    <>
+                                        <line x1={PAD_L} y1={getY(points[0].total)} x2={W - PAD_R} y2={getY(points[0].total)} stroke="#10b981" strokeDasharray="4 4" strokeWidth="1.5" />
+                                        <line x1={getX(0)} y1={getY(points[0].total)} x2={getX(0)} y2={PAD_T + plotH} stroke="#10b981" strokeWidth="3" opacity="0.35" />
+                                    </>
+                                )}
+                            </>
+                        ) : (
+                            <>
+                                {points.length > 1 && (
+                                    <>
+                                        <path
+                                            d={buildArea((p) => (effectiveMode === 'revenue' ? p.revenue : p.sessions))}
+                                            fill="url(#areaTotal)"
+                                        />
+                                        <polyline
+                                            fill="none"
+                                            stroke={effectiveMode === 'revenue' ? '#059669' : '#2563eb'}
+                                            strokeWidth="2.5"
+                                            strokeLinejoin="round"
+                                            points={buildLine((p) => (effectiveMode === 'revenue' ? p.revenue : p.sessions))}
+                                        />
+                                    </>
+                                )}
+                                {points.length === 1 && (
+                                    <>
+                                        <line
+                                            x1={PAD_L}
+                                            y1={getY(effectiveMode === 'revenue' ? points[0].revenue : points[0].sessions)}
+                                            x2={W - PAD_R}
+                                            y2={getY(effectiveMode === 'revenue' ? points[0].revenue : points[0].sessions)}
+                                            stroke="#2563eb"
+                                            strokeDasharray="4 4"
+                                            strokeWidth="1.5"
+                                        />
+                                        <line
+                                            x1={getX(0)}
+                                            y1={getY(effectiveMode === 'revenue' ? points[0].revenue : points[0].sessions)}
+                                            x2={getX(0)}
+                                            y2={PAD_T + plotH}
+                                            stroke="#2563eb"
+                                            strokeWidth="3"
+                                            opacity="0.35"
+                                        />
+                                    </>
+                                )}
+                            </>
                         )}
 
                         {/* Hover crosshair */}
@@ -322,32 +430,45 @@ export function TrafficLinearChart({
                             const isHover = hoverIdx === i;
                             return (
                                 <g key={`${p.label}-${i}`}>
-                                    {showTotal && (
+                                    {effectiveMode === 'bytes' ? (
+                                        <>
+                                            {showTotal && (
+                                                <circle
+                                                    cx={x}
+                                                    cy={getY(p.total)}
+                                                    r={isHover ? 5.5 : 3.2}
+                                                    fill="#10b981"
+                                                    stroke="#ffffff"
+                                                    strokeWidth={1.5}
+                                                />
+                                            )}
+                                            {showDown && (
+                                                <circle
+                                                    cx={x}
+                                                    cy={getY(p.download)}
+                                                    r={isHover ? 5 : 2.8}
+                                                    fill="#06b6d4"
+                                                    stroke="#ffffff"
+                                                    strokeWidth={1.5}
+                                                />
+                                            )}
+                                            {showUp && (
+                                                <circle
+                                                    cx={x}
+                                                    cy={getY(p.upload)}
+                                                    r={isHover ? 4.5 : 2.5}
+                                                    fill="#8b5cf6"
+                                                    stroke="#ffffff"
+                                                    strokeWidth={1.5}
+                                                />
+                                            )}
+                                        </>
+                                    ) : (
                                         <circle
                                             cx={x}
-                                            cy={getY(p.total)}
-                                            r={isHover ? 5.5 : 3.2}
-                                            fill="#10b981"
-                                            stroke="#ffffff"
-                                            strokeWidth={1.5}
-                                        />
-                                    )}
-                                    {showDown && (
-                                        <circle
-                                            cx={x}
-                                            cy={getY(p.download)}
-                                            r={isHover ? 5 : 2.8}
-                                            fill="#06b6d4"
-                                            stroke="#ffffff"
-                                            strokeWidth={1.5}
-                                        />
-                                    )}
-                                    {showUp && (
-                                        <circle
-                                            cx={x}
-                                            cy={getY(p.upload)}
-                                            r={isHover ? 4.5 : 2.5}
-                                            fill="#8b5cf6"
+                                            cy={getY(effectiveMode === 'revenue' ? p.revenue : p.sessions)}
+                                            r={isHover ? 5.5 : 3.5}
+                                            fill={effectiveMode === 'revenue' ? '#059669' : '#2563eb'}
                                             stroke="#ffffff"
                                             strokeWidth={1.5}
                                         />
@@ -401,10 +522,16 @@ export function PeriodComparisonChart({
     const plotW = W - PAD_L - PAD_R;
     const plotH = H - PAD_T - PAD_B;
 
+    const hasBytes = currentTotal > 0 || previousTotal > 0 || points.some((p) => p.currentTotal > 0 || p.previousTotal > 0);
+    const getCur = (p: ComparisonPoint) => (hasBytes ? p.currentTotal : (p.currentSessions || 0));
+    const getPrev = (p: ComparisonPoint) => (hasBytes ? p.previousTotal : (p.previousSessions || 0));
+
     const maxVal = Math.max(
-        ...points.flatMap((p) => [p.currentTotal, p.previousTotal]),
-        1024
+        ...points.flatMap((p) => [getCur(p), getPrev(p)]),
+        hasBytes ? 1024 : 2
     );
+
+    const fmtVal = (v: number) => (hasBytes ? formatBytes(v) : `${Math.round(v)} sess`);
 
     const getX = (i: number) =>
         points.length <= 1 ? PAD_L + plotW / 2 : PAD_L + (i / (points.length - 1)) * plotW;
@@ -421,7 +548,11 @@ export function PeriodComparisonChart({
                         <FiTrendingUp className="text-blue-600" size={17} />
                         Period-Over-Period Linear Comparison
                     </h2>
-                    <p className="text-xs text-gray-500 mt-0.5">Second-half window vs first-half baseline consumption</p>
+                    <p className="text-xs text-gray-500 mt-0.5">
+                        {hasBytes
+                            ? 'Second-half window vs first-half baseline consumption'
+                            : 'Second-half sessions vs first-half baseline (router bytes offline)'}
+                    </p>
                 </div>
                 <div className="flex items-center gap-2">
                     <span className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-semibold ${
@@ -468,7 +599,7 @@ export function PeriodComparisonChart({
                         </div>
                         {hoverIdx !== null && points[hoverIdx] && (
                             <span className="text-gray-700 font-medium">
-                                {points[hoverIdx].indexLabel}: {formatBytes(points[hoverIdx].currentTotal)} vs {formatBytes(points[hoverIdx].previousTotal)}
+                                {points[hoverIdx].indexLabel}: {fmtVal(getCur(points[hoverIdx]))} vs {fmtVal(getPrev(points[hoverIdx]))}
                             </span>
                         )}
                     </div>
@@ -479,7 +610,7 @@ export function PeriodComparisonChart({
                                 <g key={i}>
                                     <line x1={PAD_L} y1={y} x2={W - PAD_R} y2={y} stroke="#e5e7eb" strokeDasharray={t === 0 ? undefined : '4 4'} />
                                     <text x={PAD_L - 8} y={y + 3} textAnchor="end" fontSize="10" fill="#6b7280">
-                                        {formatBytes(maxVal * t)}
+                                        {fmtVal(maxVal * t)}
                                     </text>
                                 </g>
                             );
@@ -491,13 +622,13 @@ export function PeriodComparisonChart({
                                     stroke="#9ca3af"
                                     strokeWidth="2"
                                     strokeDasharray="5 4"
-                                    points={points.map((p, i) => `${getX(i).toFixed(1)},${getY(p.previousTotal).toFixed(1)}`).join(' ')}
+                                    points={points.map((p, i) => `${getX(i).toFixed(1)},${getY(getPrev(p)).toFixed(1)}`).join(' ')}
                                 />
                                 <polyline
                                     fill="none"
                                     stroke="#2563eb"
                                     strokeWidth="2.5"
-                                    points={points.map((p, i) => `${getX(i).toFixed(1)},${getY(p.currentTotal).toFixed(1)}`).join(' ')}
+                                    points={points.map((p, i) => `${getX(i).toFixed(1)},${getY(getCur(p)).toFixed(1)}`).join(' ')}
                                 />
                             </>
                         )}
@@ -505,8 +636,8 @@ export function PeriodComparisonChart({
                             const x = getX(i);
                             return (
                                 <g key={i}>
-                                    <circle cx={x} cy={getY(p.previousTotal)} r={hoverIdx === i ? 4.5 : 2.5} fill="#9ca3af" />
-                                    <circle cx={x} cy={getY(p.currentTotal)} r={hoverIdx === i ? 5 : 3} fill="#2563eb" stroke="#fff" strokeWidth={1.5} />
+                                    <circle cx={x} cy={getY(getPrev(p))} r={hoverIdx === i ? 4.5 : 2.5} fill="#9ca3af" />
+                                    <circle cx={x} cy={getY(getCur(p))} r={hoverIdx === i ? 5 : 3} fill="#2563eb" stroke="#fff" strokeWidth={1.5} />
                                     <text x={x} y={H - 8} textAnchor="middle" fontSize="10" fill="#6b7280">
                                         {p.indexLabel}
                                     </text>
@@ -533,9 +664,11 @@ export function PeriodComparisonChart({
 // ── 3. Heavy-User Concentration (Pareto / Lorenz Linear Curve) ──
 export function HeavyConcentrationChart({
     sortedTotals,
+    fallbackValues,
     heavyThresholdBytes,
 }: {
     sortedTotals: number[];
+    fallbackValues?: number[];
     heavyThresholdBytes: number;
 }) {
     const W = 540;
@@ -547,29 +680,35 @@ export function HeavyConcentrationChart({
     const plotW = W - PAD_L - PAD_R;
     const plotH = H - PAD_T - PAD_B;
 
-    const totalSum = sortedTotals.reduce((s, v) => s + v, 0);
+    const bytesSum = sortedTotals.reduce((s, v) => s + v, 0);
+    const useFallback = bytesSum <= 0 && fallbackValues && fallbackValues.some((v) => v > 0);
+    const activeValues = useFallback
+        ? [...fallbackValues!].sort((a, b) => b - a)
+        : sortedTotals;
+    const totalSum = activeValues.reduce((s, v) => s + v, 0);
+
     const heavyCount = sortedTotals.filter((v) => v >= heavyThresholdBytes).length;
     const heavySum = sortedTotals.filter((v) => v >= heavyThresholdBytes).reduce((s, v) => s + v, 0);
-    const heavySharePct = totalSum > 0 ? Math.round((heavySum / totalSum) * 100) : 0;
+    const heavySharePct = bytesSum > 0 ? Math.round((heavySum / bytesSum) * 100) : 0;
 
     // Top 20% share calculation
-    const top20Count = sortedTotals.length > 0 ? Math.max(1, Math.ceil(sortedTotals.length * 0.2)) : 0;
-    const top20Sum = sortedTotals.slice(0, top20Count).reduce((s, v) => s + v, 0);
+    const top20Count = activeValues.length > 0 ? Math.max(1, Math.ceil(activeValues.length * 0.2)) : 0;
+    const top20Sum = activeValues.slice(0, top20Count).reduce((s, v) => s + v, 0);
     const top20Pct = totalSum > 0 ? Math.round((top20Sum / totalSum) * 100) : 0;
 
     const curvePoints = useMemo(() => {
-        if (!sortedTotals.length || totalSum <= 0) return [];
+        if (!activeValues.length || totalSum <= 0) return [];
         const pts: { xPct: number; yPct: number }[] = [{ xPct: 0, yPct: 0 }];
         let running = 0;
-        sortedTotals.forEach((v, idx) => {
+        activeValues.forEach((v, idx) => {
             running += v;
             pts.push({
-                xPct: ((idx + 1) / sortedTotals.length) * 100,
+                xPct: ((idx + 1) / activeValues.length) * 100,
                 yPct: (running / totalSum) * 100,
             });
         });
         return pts;
-    }, [sortedTotals, totalSum]);
+    }, [activeValues, totalSum]);
 
     const getX = (pct: number) => PAD_L + (pct / 100) * plotW;
     const getY = (pct: number) => PAD_T + plotH - (pct / 100) * plotH;
@@ -580,12 +719,16 @@ export function HeavyConcentrationChart({
                 <div>
                     <h2 className="text-base font-semibold text-gray-900 flex items-center gap-2">
                         <FiZap className="text-orange-500" size={17} />
-                        Bandwidth Concentration (Heavy User Pareto Curve)
+                        {useFallback ? 'Spend Concentration (Top Users Pareto Curve)' : 'Bandwidth Concentration (Heavy User Pareto Curve)'}
                     </h2>
-                    <p className="text-xs text-gray-500 mt-0.5">Cumulative % of users (heaviest first) vs % of total traffic consumed</p>
+                    <p className="text-xs text-gray-500 mt-0.5">
+                        {useFallback
+                            ? 'Cumulative % of customers vs % of KSh revenue (bytes unavailable offline)'
+                            : 'Cumulative % of users (heaviest first) vs % of total traffic consumed'}
+                    </p>
                 </div>
                 <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-semibold bg-orange-50 text-orange-700 border border-orange-200">
-                    Top 20% = {top20Pct}% of traffic
+                    Top 20% = {top20Pct}% {useFallback ? 'of spend' : 'of traffic'}
                 </span>
             </div>
 
@@ -609,7 +752,7 @@ export function HeavyConcentrationChart({
 
             {curvePoints.length <= 1 ? (
                 <div className="h-[170px] flex items-center justify-center border border-dashed border-gray-200 rounded-xl bg-gray-50/50 text-xs text-gray-400">
-                    Waiting for byte consumption data to plot Pareto curve
+                    No filtered records available to plot concentration curve
                 </div>
             ) : (
                 <svg viewBox={`0 0 ${W} ${H}`} className="w-full h-auto overflow-visible select-none">
@@ -654,18 +797,22 @@ export function HeavyConcentrationChart({
 export function PackageTrafficBreakdown({ items }: { items: PackageComparisonItem[] }) {
     const colors = ['#10b981', '#06b6d4', '#3b82f6', '#8b5cf6', '#f59e0b', '#ef4444', '#ec4899'];
     const totalBytes = items.reduce((s, i) => s + i.total, 0);
+    const totalPurchases = items.reduce((s, i) => s + i.usersCount, 0);
+    const usePurchaseShare = totalBytes <= 0 && totalPurchases > 0;
+    const shareBase = usePurchaseShare ? totalPurchases : totalBytes;
 
     const gradient = useMemo(() => {
-        if (!items.length || totalBytes <= 0) return 'conic-gradient(#e5e7eb 0% 100%)';
+        if (!items.length || shareBase <= 0) return 'conic-gradient(#e5e7eb 0% 100%)';
         let cum = 0;
         const stops = items.map((item, idx) => {
-            const start = (cum / totalBytes) * 100;
-            cum += item.total;
-            const end = (cum / totalBytes) * 100;
+            const val = usePurchaseShare ? item.usersCount : item.total;
+            const start = (cum / shareBase) * 100;
+            cum += val;
+            const end = (cum / shareBase) * 100;
             return `${colors[idx % colors.length]} ${start}% ${end}%`;
         });
         return `conic-gradient(${stops.join(', ')})`;
-    }, [items, totalBytes]);
+    }, [items, shareBase, usePurchaseShare]);
 
     return (
         <div className="bg-white rounded-2xl border border-gray-200 shadow-sm p-6">
@@ -673,9 +820,13 @@ export function PackageTrafficBreakdown({ items }: { items: PackageComparisonIte
                 <div>
                     <h2 className="text-base font-semibold text-gray-900 flex items-center gap-2">
                         <FiPieChart className="text-violet-600" size={17} />
-                        Traffic Share by Package &amp; Speed Tier
+                        {usePurchaseShare ? 'Package Adoption & Revenue Share' : 'Traffic Share by Package & Speed Tier'}
                     </h2>
-                    <p className="text-xs text-gray-500 mt-0.5">Comparing consumption, users, and average MB/user per plan</p>
+                    <p className="text-xs text-gray-500 mt-0.5">
+                        {usePurchaseShare
+                            ? 'Comparing purchases and revenue across plans (router bytes offline)'
+                            : 'Comparing consumption, users, and average MB/user per plan'}
+                    </p>
                 </div>
             </div>
 
@@ -688,8 +839,12 @@ export function PackageTrafficBreakdown({ items }: { items: PackageComparisonIte
                             <div className="w-36 h-36 rounded-full shadow-inner" style={{ background: gradient }} />
                             <div className="absolute inset-4 rounded-full bg-white flex items-center justify-center shadow-sm">
                                 <div className="text-center">
-                                    <p className="text-sm font-bold text-gray-900">{formatBytes(totalBytes)}</p>
-                                    <p className="text-[10px] text-gray-400 uppercase">Total Traffic</p>
+                                    <p className="text-sm font-bold text-gray-900">
+                                        {usePurchaseShare ? totalPurchases : formatBytes(totalBytes)}
+                                    </p>
+                                    <p className="text-[10px] text-gray-400 uppercase">
+                                        {usePurchaseShare ? 'Total Plans' : 'Total Traffic'}
+                                    </p>
                                 </div>
                             </div>
                         </div>
@@ -697,7 +852,8 @@ export function PackageTrafficBreakdown({ items }: { items: PackageComparisonIte
 
                     <div className="md:col-span-8 space-y-2.5">
                         {items.map((item, idx) => {
-                            const pct = totalBytes > 0 ? Math.round((item.total / totalBytes) * 100) : 0;
+                            const val = usePurchaseShare ? item.usersCount : item.total;
+                            const pct = shareBase > 0 ? Math.round((val / shareBase) * 100) : 0;
                             const color = colors[idx % colors.length];
                             return (
                                 <div key={item.packageName} className="p-2.5 rounded-xl bg-gray-50/70 border border-gray-100">
@@ -713,20 +869,31 @@ export function PackageTrafficBreakdown({ items }: { items: PackageComparisonIte
                                         </div>
                                         <div className="flex items-center gap-3 flex-shrink-0">
                                             <span className="text-gray-500">{item.usersCount} user{item.usersCount === 1 ? '' : 's'}</span>
-                                            <span className="font-bold text-gray-900">{formatBytes(item.total)} ({pct}%)</span>
+                                            <span className="font-bold text-gray-900">
+                                                {usePurchaseShare ? `${pct}%` : `${formatBytes(item.total)} (${pct}%)`}
+                                            </span>
                                         </div>
                                     </div>
                                     <div className="w-full h-2 bg-gray-200 rounded-full overflow-hidden flex">
-                                        <div
-                                            className="h-full bg-cyan-500"
-                                            style={{ width: `${item.total > 0 ? (item.download / item.total) * pct : 0}%` }}
-                                            title={`Download: ${formatBytes(item.download)}`}
-                                        />
-                                        <div
-                                            className="h-full bg-violet-500"
-                                            style={{ width: `${item.total > 0 ? (item.upload / item.total) * pct : 0}%` }}
-                                            title={`Upload: ${formatBytes(item.upload)}`}
-                                        />
+                                        {usePurchaseShare ? (
+                                            <div
+                                                className="h-full rounded-full"
+                                                style={{ width: `${pct}%`, background: color }}
+                                            />
+                                        ) : (
+                                            <>
+                                                <div
+                                                    className="h-full bg-cyan-500"
+                                                    style={{ width: `${item.total > 0 ? (item.download / item.total) * pct : 0}%` }}
+                                                    title={`Download: ${formatBytes(item.download)}`}
+                                                />
+                                                <div
+                                                    className="h-full bg-violet-500"
+                                                    style={{ width: `${item.total > 0 ? (item.upload / item.total) * pct : 0}%` }}
+                                                    title={`Upload: ${formatBytes(item.upload)}`}
+                                                />
+                                            </>
+                                        )}
                                     </div>
                                     <div className="flex items-center justify-between text-[10px] text-gray-500 mt-1">
                                         <span>↓ {formatBytes(item.download)} · ↑ {formatBytes(item.upload)}</span>
@@ -888,55 +1055,59 @@ export function HourlyPeakAnalysisPanel({
     const [selectedHour, setSelectedHour] = useState<number | null>(null);
 
     const stats = useMemo(() => {
-        const total24 = hourly24.reduce((s, h) => s + h.total, 0);
-        const maxHourVal = Math.max(...hourly24.map((h) => h.total), 0);
+        const total24Bytes = hourly24.reduce((s, h) => s + h.total, 0);
+        const total24Sessions = hourly24.reduce((s, h) => s + h.sessions, 0);
+        const isByteMode = total24Bytes > 0;
+        const metricOf = (pt: TrafficPoint) => (isByteMode ? pt.total : pt.sessions);
+
+        const total24 = isByteMode ? total24Bytes : total24Sessions;
+        const maxHourVal = Math.max(...hourly24.map(metricOf), 0);
         const peakHour = hourly24.reduce<{ idx: number; pt: TrafficPoint }>(
-            (best, pt, idx) => (pt.total > best.pt.total ? { idx, pt } : best),
+            (best, pt, idx) => (metricOf(pt) > metricOf(best.pt) ? { idx, pt } : best),
             { idx: 0, pt: hourly24[0] || { label: '00h', fullLabel: '00:00', download: 0, upload: 0, total: 0, sessions: 0, revenue: 0 } }
         );
 
         const activeHours = hourly24
             .map((pt, idx) => ({ idx, pt }))
-            .filter((h) => h.pt.total > 0 || h.pt.sessions > 0);
+            .filter((h) => metricOf(h.pt) > 0 || h.pt.sessions > 0);
         const slowActiveHour = activeHours.length > 0
-            ? activeHours.reduce((low, cur) => (cur.pt.total < low.pt.total ? cur : low), activeHours[0])
+            ? activeHours.reduce((low, cur) => (metricOf(cur.pt) < metricOf(low.pt) ? cur : low), activeHours[0])
             : { idx: 0, pt: hourly24[0] || peakHour.pt };
 
         const quietestHour = hourly24.reduce<{ idx: number; pt: TrafficPoint }>(
-            (low, pt, idx) => (pt.total < low.pt.total ? { idx, pt } : low),
+            (low, pt, idx) => (metricOf(pt) < metricOf(low.pt) ? { idx, pt } : low),
             { idx: 0, pt: hourly24[0] || peakHour.pt }
         );
 
         const avgHourly = total24 / 24;
-        const peakToSlowRatio = slowActiveHour.pt.total > 0
-            ? (peakHour.pt.total / slowActiveHour.pt.total).toFixed(1)
-            : peakHour.pt.total > 0 ? '∞' : '0';
-        const peakVsAvgRatio = avgHourly > 0 ? (peakHour.pt.total / avgHourly).toFixed(1) : '0';
+        const peakVal = metricOf(peakHour.pt);
+        const slowVal = metricOf(slowActiveHour.pt);
+        const peakToSlowRatio = slowVal > 0
+            ? (peakVal / slowVal).toFixed(1)
+            : peakVal > 0 ? '∞' : '0';
+        const peakVsAvgRatio = avgHourly > 0 ? (peakVal / avgHourly).toFixed(1) : '0';
 
         // Daytime (06:00 - 21:59) vs Nighttime (22:00 - 05:59)
         const daytime = hourly24.filter((_, idx) => idx >= 6 && idx < 22);
         const nighttime = hourly24.filter((_, idx) => idx < 6 || idx >= 22);
-        const dayTotal = daytime.reduce((s, h) => s + h.total, 0);
-        const dayDown = daytime.reduce((s, h) => s + h.download, 0);
-        const dayUp = daytime.reduce((s, h) => s + h.upload, 0);
+        const dayTotal = daytime.reduce((s, h) => s + metricOf(h), 0);
         const daySessions = daytime.reduce((s, h) => s + h.sessions, 0);
-        const nightTotal = nighttime.reduce((s, h) => s + h.total, 0);
-        const nightDown = nighttime.reduce((s, h) => s + h.download, 0);
-        const nightUp = nighttime.reduce((s, h) => s + h.upload, 0);
+        const nightTotal = nighttime.reduce((s, h) => s + metricOf(h), 0);
         const nightSessions = nighttime.reduce((s, h) => s + h.sessions, 0);
 
         const rankedHours = hourly24.map((pt, idx) => ({ idx, pt }));
-        const topPeakHours = [...rankedHours].sort((a, b) => b.pt.total - a.pt.total).slice(0, 4);
+        const topPeakHours = [...rankedHours].sort((a, b) => metricOf(b.pt) - metricOf(a.pt) || b.pt.sessions - a.pt.sessions).slice(0, 4);
         const slowestHours = [...rankedHours]
-            .sort((a, b) => a.pt.total - b.pt.total || a.pt.sessions - b.pt.sessions)
+            .sort((a, b) => metricOf(a.pt) - metricOf(b.pt) || a.pt.sessions - b.pt.sessions)
             .slice(0, 4);
 
         const heatMax = Math.max(
-            ...heatmapDays.flatMap((d) => d.hours.map((c) => c.total)),
+            ...heatmapDays.flatMap((d) => d.hours.map((c) => (isByteMode ? c.total : c.sessions))),
             1
         );
 
         return {
+            isByteMode,
             total24,
             maxHourVal,
             peakHour,
@@ -946,18 +1117,17 @@ export function HourlyPeakAnalysisPanel({
             peakToSlowRatio,
             peakVsAvgRatio,
             dayTotal,
-            dayDown,
-            dayUp,
             daySessions,
             nightTotal,
-            nightDown,
-            nightUp,
             nightSessions,
             topPeakHours,
             slowestHours,
             heatMax,
         };
     }, [hourly24, heatmapDays]);
+
+    const fmtMetric = (pt: TrafficPoint) => (stats.isByteMode ? formatBytes(pt.total) : `${pt.sessions} sess`);
+    const valOf = (pt: TrafficPoint) => (stats.isByteMode ? pt.total : pt.sessions);
 
     const getHourZone = (val: number): { label: string; badgeCls: string; barGradient: string } => {
         if (stats.maxHourVal <= 0 || val <= 0) {
@@ -991,7 +1161,7 @@ export function HourlyPeakAnalysisPanel({
 
     const activeInspectIdx = selectedHour !== null ? selectedHour : stats.peakHour.idx;
     const activeInspectPt = hourly24[activeInspectIdx];
-    const activeInspectZone = activeInspectPt ? getHourZone(activeInspectPt.total) : getHourZone(0);
+    const activeInspectZone = activeInspectPt ? getHourZone(valOf(activeInspectPt)) : getHourZone(0);
 
     return (
         <div className="bg-white rounded-2xl border border-gray-200 shadow-sm p-6 space-y-6">
@@ -1001,6 +1171,11 @@ export function HourlyPeakAnalysisPanel({
                     <h2 className="text-base font-semibold text-gray-900 flex items-center gap-2">
                         <FiClock className="text-orange-500" size={18} />
                         Hourly Peak &amp; Slow-Peak Traffic Analysis (24-Hour Deep Telemetry)
+                        {!stats.isByteMode && stats.total24 > 0 && (
+                            <span className="px-2 py-0.5 rounded-full bg-blue-50 text-blue-700 border border-blue-200 text-[10px] font-semibold">
+                                Session Activity Mode
+                            </span>
+                        )}
                     </h2>
                     <p className="text-xs text-gray-500 mt-0.5">
                         Identifies busiest congestion windows, quiet off-peak hours, Day vs Night shifts, and 7×24 hourly heat intensity
@@ -1025,14 +1200,14 @@ export function HourlyPeakAnalysisPanel({
                     <div className="flex items-center justify-between mb-1">
                         <span className="text-xs font-semibold text-orange-800">Peak Traffic Hour</span>
                         <span className="px-2 py-0.5 rounded-full bg-white text-orange-700 border border-orange-200 text-[10px] font-bold">
-                            {stats.total24 > 0 ? Math.round((stats.peakHour.pt.total / stats.total24) * 100) : 0}% of 24h
+                            {stats.total24 > 0 ? Math.round((valOf(stats.peakHour.pt) / stats.total24) * 100) : 0}% of 24h
                         </span>
                     </div>
                     <p className="text-xl font-bold text-gray-900 font-mono">
                         {String(stats.peakHour.idx).padStart(2, '0')}:00 – {String(stats.peakHour.idx).padStart(2, '0')}:59
                     </p>
                     <p className="text-xs text-gray-700 font-semibold mt-1">
-                        {formatBytes(stats.peakHour.pt.total)} · {stats.peakHour.pt.sessions} session{stats.peakHour.pt.sessions === 1 ? '' : 's'}
+                        {fmtMetric(stats.peakHour.pt)} · {stats.peakHour.pt.sessions} session{stats.peakHour.pt.sessions === 1 ? '' : 's'}
                     </p>
                     <p className="text-[11px] text-gray-500 mt-0.5">
                         ↓ {formatBytes(stats.peakHour.pt.download)} · ↑ {formatBytes(stats.peakHour.pt.upload)}
@@ -1050,10 +1225,10 @@ export function HourlyPeakAnalysisPanel({
                         {String(stats.slowActiveHour.idx).padStart(2, '0')}:00 – {String(stats.slowActiveHour.idx).padStart(2, '0')}:59
                     </p>
                     <p className="text-xs text-gray-700 font-semibold mt-1">
-                        {formatBytes(stats.slowActiveHour.pt.total)} · {stats.slowActiveHour.pt.sessions} session{stats.slowActiveHour.pt.sessions === 1 ? '' : 's'}
+                        {fmtMetric(stats.slowActiveHour.pt)} · {stats.slowActiveHour.pt.sessions} session{stats.slowActiveHour.pt.sessions === 1 ? '' : 's'}
                     </p>
                     <p className="text-[11px] text-gray-500 mt-0.5">
-                        Quietest overall: {String(stats.quietestHour.idx).padStart(2, '0')}:00 ({formatBytes(stats.quietestHour.pt.total)})
+                        Quietest overall: {String(stats.quietestHour.idx).padStart(2, '0')}:00 ({fmtMetric(stats.quietestHour.pt)})
                     </p>
                 </div>
 
@@ -1066,7 +1241,7 @@ export function HourlyPeakAnalysisPanel({
                     </div>
                     <p className="text-xl font-bold text-gray-900">{stats.peakToSlowRatio}x Multiplier</p>
                     <p className="text-xs text-gray-700 font-semibold mt-1">
-                        Hourly Mean: {formatBytes(stats.avgHourly)} / hr
+                        Hourly Mean: {stats.isByteMode ? `${formatBytes(stats.avgHourly)} / hr` : `${stats.avgHourly.toFixed(1)} sess / hr`}
                     </p>
                     <p className="text-[11px] text-gray-500 mt-0.5">
                         Peak load vs slowest active hour
@@ -1083,7 +1258,9 @@ export function HourlyPeakAnalysisPanel({
                             <span className="inline-flex items-center gap-1 text-amber-700 font-medium">
                                 <FiSun size={12} /> Day ({stats.total24 > 0 ? Math.round((stats.dayTotal / stats.total24) * 100) : 0}%)
                             </span>
-                            <span className="font-bold text-gray-900">{formatBytes(stats.dayTotal)} ({stats.daySessions})</span>
+                            <span className="font-bold text-gray-900">
+                                {stats.isByteMode ? `${formatBytes(stats.dayTotal)} (${stats.daySessions})` : `${stats.daySessions} sess`}
+                            </span>
                         </div>
                         <div className="w-full h-2 bg-gray-200 rounded-full overflow-hidden flex">
                             <div
@@ -1099,7 +1276,9 @@ export function HourlyPeakAnalysisPanel({
                             <span className="inline-flex items-center gap-1 text-indigo-700 font-medium">
                                 <FiMoon size={12} /> Night ({stats.total24 > 0 ? Math.round((stats.nightTotal / stats.total24) * 100) : 0}%)
                             </span>
-                            <span className="font-bold text-gray-900">{formatBytes(stats.nightTotal)} ({stats.nightSessions})</span>
+                            <span className="font-bold text-gray-900">
+                                {stats.isByteMode ? `${formatBytes(stats.nightTotal)} (${stats.nightSessions})` : `${stats.nightSessions} sess`}
+                            </span>
                         </div>
                     </div>
                 </div>
@@ -1119,9 +1298,9 @@ export function HourlyPeakAnalysisPanel({
                             <span className="font-bold text-gray-900">Total: {formatBytes(activeInspectPt.total)}</span>
                             <span className="text-cyan-700 font-semibold">↓ {formatBytes(activeInspectPt.download)}</span>
                             <span className="text-violet-700 font-semibold">↑ {formatBytes(activeInspectPt.upload)}</span>
-                            <span className="text-gray-600">{activeInspectPt.sessions} session{activeInspectPt.sessions === 1 ? '' : 's'}</span>
+                            <span className="text-blue-700 font-semibold">{activeInspectPt.sessions} session{activeInspectPt.sessions === 1 ? '' : 's'}</span>
                             <span className="text-emerald-700 font-semibold">
-                                {stats.total24 > 0 ? Math.round((activeInspectPt.total / stats.total24) * 100) : 0}% of 24h
+                                {stats.total24 > 0 ? Math.round((valOf(activeInspectPt) / stats.total24) * 100) : 0}% of 24h
                             </span>
                         </div>
                     </div>
@@ -1129,8 +1308,9 @@ export function HourlyPeakAnalysisPanel({
 
                 <div className="flex items-end gap-1.5 h-44 pt-2">
                     {hourly24.map((pt, idx) => {
-                        const heightPct = stats.maxHourVal > 0 ? (pt.total / stats.maxHourVal) * 100 : 0;
-                        const zone = getHourZone(pt.total);
+                        const v = valOf(pt);
+                        const heightPct = stats.maxHourVal > 0 ? (v / stats.maxHourVal) * 100 : 0;
+                        const zone = getHourZone(v);
                         const isSelected = activeInspectIdx === idx;
                         return (
                             <button
@@ -1147,7 +1327,7 @@ export function HourlyPeakAnalysisPanel({
                                             isSelected ? 'ring-2 ring-gray-800 ring-offset-1' : 'opacity-90 group-hover:opacity-100'
                                         }`}
                                         style={{
-                                            height: `${Math.max(heightPct, pt.total > 0 ? 6 : 2)}%`,
+                                            height: `${Math.max(heightPct, v > 0 ? 6 : 2)}%`,
                                             background: zone.barGradient,
                                         }}
                                     />
@@ -1166,7 +1346,7 @@ export function HourlyPeakAnalysisPanel({
                 <div className="xl:col-span-7 p-4 rounded-xl border border-gray-200">
                     <div className="flex items-center justify-between mb-3">
                         <h3 className="text-sm font-semibold text-gray-900">Weekly 7×24 Hourly Traffic Heatmap</h3>
-                        <span className="text-[11px] text-gray-500">Darker emerald/orange = heavier traffic</span>
+                        <span className="text-[11px] text-gray-500">Darker emerald/orange = heavier load</span>
                     </div>
                     <div className="space-y-1.5 overflow-x-auto">
                         <div className="flex items-center gap-1 min-w-[540px]">
@@ -1181,8 +1361,9 @@ export function HourlyPeakAnalysisPanel({
                             <div key={row.day} className="flex items-center gap-1 min-w-[540px]">
                                 <span className="w-9 text-[11px] font-medium text-gray-600 flex-shrink-0">{row.day}</span>
                                 {row.hours.map((cell, hr) => {
-                                    const ratio = stats.heatMax > 0 ? cell.total / stats.heatMax : 0;
-                                    const bg = cell.total <= 0
+                                    const val = stats.isByteMode ? cell.total : cell.sessions;
+                                    const ratio = stats.heatMax > 0 ? val / stats.heatMax : 0;
+                                    const bg = val <= 0
                                         ? '#f3f4f6'
                                         : ratio >= 0.72
                                             ? `rgba(249, 115, 22, ${0.45 + ratio * 0.55})`
@@ -1218,7 +1399,7 @@ export function HourlyPeakAnalysisPanel({
                                         </span>
                                     </div>
                                     <div className="text-right">
-                                        <p className="font-bold text-gray-900">{formatBytes(item.pt.total)}</p>
+                                        <p className="font-bold text-gray-900">{fmtMetric(item.pt)}</p>
                                         <p className="text-[10px] text-gray-500">{item.pt.sessions} sess</p>
                                     </div>
                                 </div>
@@ -1242,7 +1423,7 @@ export function HourlyPeakAnalysisPanel({
                                         </span>
                                     </div>
                                     <div className="text-right">
-                                        <p className="font-bold text-gray-900">{formatBytes(item.pt.total)}</p>
+                                        <p className="font-bold text-gray-900">{fmtMetric(item.pt)}</p>
                                         <p className="text-[10px] text-gray-500">{item.pt.sessions} sess</p>
                                     </div>
                                 </div>
@@ -1251,6 +1432,91 @@ export function HourlyPeakAnalysisPanel({
                     </div>
                 </div>
             </div>
+        </div>
+    );
+}
+
+// ── Reusable 10-per-page Pagination Controls ──
+export function PaginationBar({
+    currentPage,
+    totalItems,
+    pageSize = 10,
+    onPageChange,
+    label = 'records',
+}: {
+    currentPage: number;
+    totalItems: number;
+    pageSize?: number;
+    onPageChange: (page: number) => void;
+    label?: string;
+}) {
+    const totalPages = Math.max(1, Math.ceil(totalItems / pageSize));
+    if (totalItems === 0) return null;
+
+    const safePage = Math.min(Math.max(1, currentPage), totalPages);
+    const startIdx = (safePage - 1) * pageSize + 1;
+    const endIdx = Math.min(safePage * pageSize, totalItems);
+
+    const pages: (number | 'ellipsis')[] = [];
+    if (totalPages <= 7) {
+        for (let i = 1; i <= totalPages; i++) pages.push(i);
+    } else {
+        pages.push(1);
+        if (safePage > 3) pages.push('ellipsis');
+        const lo = Math.max(2, safePage - 1);
+        const hi = Math.min(totalPages - 1, safePage + 1);
+        for (let i = lo; i <= hi; i++) pages.push(i);
+        if (safePage < totalPages - 2) pages.push('ellipsis');
+        pages.push(totalPages);
+    }
+
+    return (
+        <div className="px-5 py-3.5 bg-gray-50/70 border-t border-gray-100 flex items-center justify-between flex-wrap gap-3 text-xs">
+            <span className="text-gray-500">
+                Showing <strong className="text-gray-800">{startIdx}</strong>–<strong className="text-gray-800">{endIdx}</strong> of{' '}
+                <strong className="text-gray-800">{totalItems}</strong> {label} ({pageSize} per page)
+            </span>
+
+            {totalPages > 1 && (
+                <div className="flex items-center gap-1 flex-wrap">
+                    <button
+                        type="button"
+                        disabled={safePage <= 1}
+                        onClick={() => onPageChange(safePage - 1)}
+                        className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-white border border-gray-200 text-gray-700 font-medium hover:bg-gray-50 disabled:opacity-40 disabled:cursor-not-allowed"
+                    >
+                        <FiChevronLeft size={13} /> Prev
+                    </button>
+
+                    {pages.map((p, idx) =>
+                        p === 'ellipsis' ? (
+                            <span key={`e-${idx}`} className="px-2 text-gray-400">...</span>
+                        ) : (
+                            <button
+                                key={p}
+                                type="button"
+                                onClick={() => onPageChange(p)}
+                                className={`min-w-[30px] px-2.5 py-1.5 rounded-lg font-semibold border transition-all ${
+                                    p === safePage
+                                        ? 'bg-emerald-600 text-white border-emerald-600 shadow-sm'
+                                        : 'bg-white text-gray-700 border-gray-200 hover:bg-gray-50'
+                                }`}
+                            >
+                                {p}
+                            </button>
+                        )
+                    )}
+
+                    <button
+                        type="button"
+                        disabled={safePage >= totalPages}
+                        onClick={() => onPageChange(safePage + 1)}
+                        className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-white border border-gray-200 text-gray-700 font-medium hover:bg-gray-50 disabled:opacity-40 disabled:cursor-not-allowed"
+                    >
+                        Next <FiChevronRight size={13} />
+                    </button>
+                </div>
+            )}
         </div>
     );
 }
@@ -1268,8 +1534,20 @@ export function PurchasedPackageDataGrid({
     onInspectUser: (recordId: string) => void;
 }) {
     const [tab, setTab] = useState<'packages' | 'purchases'>('packages');
+    const [pkgPage, setPkgPage] = useState(1);
+    const [purchasePage, setPurchasePage] = useState(1);
+    const PAGE_SIZE = 10;
+
+    useEffect(() => {
+        setPkgPage(1);
+        setPurchasePage(1);
+    }, [summaryRows.length, purchaseRows.length]);
+
     const maxPkgBytes = Math.max(...summaryRows.map((r) => r.total), 1);
     const maxPurchaseBytes = Math.max(...purchaseRows.map((r) => r.totalBytes), 1);
+
+    const pagedPackages = summaryRows.slice((pkgPage - 1) * PAGE_SIZE, pkgPage * PAGE_SIZE);
+    const pagedPurchases = purchaseRows.slice((purchasePage - 1) * PAGE_SIZE, purchasePage * PAGE_SIZE);
 
     return (
         <div className="bg-white rounded-2xl border border-gray-200 shadow-sm overflow-hidden">
@@ -1324,7 +1602,7 @@ export function PurchasedPackageDataGrid({
                                 </tr>
                             </thead>
                             <tbody className="divide-y divide-gray-100">
-                                {summaryRows.map((pkg) => {
+                                {pagedPackages.map((pkg) => {
                                     const sharePct = totalNetworkBytes > 0 ? Math.round((pkg.total / totalNetworkBytes) * 100) : 0;
                                     const relMaxPct = maxPkgBytes > 0 ? Math.round((pkg.total / maxPkgBytes) * 100) : 0;
                                     const downRatio = pkg.total > 0 ? (pkg.download / pkg.total) * 100 : 0;
@@ -1419,6 +1697,13 @@ export function PurchasedPackageDataGrid({
                                 })}
                             </tbody>
                         </table>
+                        <PaginationBar
+                            currentPage={pkgPage}
+                            totalItems={summaryRows.length}
+                            pageSize={PAGE_SIZE}
+                            onPageChange={setPkgPage}
+                            label="packages"
+                        />
                     </div>
                 )
             ) : purchaseRows.length === 0 ? (
@@ -1438,7 +1723,7 @@ export function PurchasedPackageDataGrid({
                             </tr>
                         </thead>
                         <tbody className="divide-y divide-gray-100">
-                            {purchaseRows.map((row) => {
+                            {pagedPurchases.map((row) => {
                                 const relPct = maxPurchaseBytes > 0 ? Math.round((row.totalBytes / maxPurchaseBytes) * 100) : 0;
                                 const downSplit = row.totalBytes > 0 ? (row.bytesIn / row.totalBytes) * 100 : 0;
                                 const timeColor = row.timeUsedPct >= 95
@@ -1526,9 +1811,285 @@ export function PurchasedPackageDataGrid({
                             })}
                         </tbody>
                     </table>
+                    <PaginationBar
+                        currentPage={purchasePage}
+                        totalItems={purchaseRows.length}
+                        pageSize={PAGE_SIZE}
+                        onPageChange={setPurchasePage}
+                        label="purchases"
+                    />
                 </div>
             )}
         </div>
     );
 }
+
+// ── 8. Deep Network Latency, Jitter & Connection Quality Analysis ──
+export function LatencyAnalysisPanel({
+    samples,
+    probing,
+    onRunBurstProbe,
+    activeIdleSeconds,
+    onlineSessionsCount,
+}: {
+    samples: LatencySample[];
+    probing: boolean;
+    onRunBurstProbe: () => void;
+    activeIdleSeconds: number[];
+    onlineSessionsCount: number;
+}) {
+    const [hoverIdx, setHoverIdx] = useState<number | null>(null);
+
+    const metrics = useMemo(() => {
+        const latest = samples[samples.length - 1] || null;
+        const rtts = samples.map((s) => s.clientRttMs).filter((n) => n > 0);
+        const dbMs = samples.map((s) => s.supabaseMs).filter((n) => n >= 0);
+        const mkReachable = samples.filter((s) => s.mikrotikReachable);
+        const mkMs = mkReachable.map((s) => s.mikrotikMs);
+
+        const avg = (arr: number[]) => (arr.length ? Math.round(arr.reduce((a, b) => a + b, 0) / arr.length) : 0);
+        const min = (arr: number[]) => (arr.length ? Math.min(...arr) : 0);
+        const max = (arr: number[]) => (arr.length ? Math.max(...arr) : 0);
+
+        const sortedRtt = [...rtts].sort((a, b) => a - b);
+        const p95Rtt = sortedRtt.length
+            ? sortedRtt[Math.min(sortedRtt.length - 1, Math.floor(sortedRtt.length * 0.95))]
+            : 0;
+
+        // Mean successive difference jitter across client RTTs
+        let jitterMs = 0;
+        if (rtts.length >= 2) {
+            let diffs = 0;
+            for (let i = 1; i < rtts.length; i++) diffs += Math.abs(rtts[i] - rtts[i - 1]);
+            jitterMs = Math.round(diffs / (rtts.length - 1));
+        }
+
+        const mkReachRate = samples.length > 0 ? Math.round((mkReachable.length / samples.length) * 100) : 0;
+        const avgIdleSec = activeIdleSeconds.length > 0
+            ? Math.round(activeIdleSeconds.reduce((a, b) => a + b, 0) / activeIdleSeconds.length)
+            : 0;
+
+        return {
+            latest,
+            avgRtt: avg(rtts),
+            minRtt: min(rtts),
+            maxRtt: max(rtts),
+            p95Rtt,
+            jitterMs,
+            avgDb: avg(dbMs),
+            minDb: min(dbMs),
+            maxDb: max(dbMs),
+            avgMk: avg(mkMs),
+            mkReachRate,
+            avgIdleSec,
+        };
+    }, [samples, activeIdleSeconds]);
+
+    const getQualityBadge = (ms: number) => {
+        if (ms <= 0) return { label: 'N/A', cls: 'bg-gray-100 text-gray-600 border-gray-200' };
+        if (ms <= 120) return { label: 'Excellent', cls: 'bg-emerald-50 text-emerald-700 border-emerald-200' };
+        if (ms <= 300) return { label: 'Good', cls: 'bg-blue-50 text-blue-700 border-blue-200' };
+        if (ms <= 700) return { label: 'Moderate', cls: 'bg-amber-50 text-amber-700 border-amber-200' };
+        return { label: 'High Latency', cls: 'bg-red-50 text-red-700 border-red-200' };
+    };
+
+    const W = 820;
+    const H = 220;
+    const PAD_L = 54;
+    const PAD_R = 16;
+    const PAD_T = 16;
+    const PAD_B = 30;
+    const plotW = W - PAD_L - PAD_R;
+    const plotH = H - PAD_T - PAD_B;
+
+    const maxMs = Math.max(
+        ...samples.flatMap((s) => [s.clientRttMs, s.supabaseMs, s.mikrotikMs]),
+        350
+    );
+    const getX = (i: number) =>
+        samples.length <= 1 ? PAD_L + plotW / 2 : PAD_L + (i / (samples.length - 1)) * plotW;
+    const getY = (ms: number) => PAD_T + plotH - (Math.max(0, ms) / maxMs) * plotH;
+
+    const rttBadge = getQualityBadge(metrics.latest?.clientRttMs || metrics.avgRtt);
+    const activePt = hoverIdx !== null && samples[hoverIdx] ? samples[hoverIdx] : metrics.latest;
+
+    return (
+        <div className="bg-white rounded-2xl border border-gray-200 shadow-sm p-6 space-y-5">
+            <div className="flex items-start justify-between gap-4 flex-wrap">
+                <div className="flex items-center gap-3">
+                    <div className="w-10 h-10 bg-gradient-to-br from-cyan-500 to-blue-600 rounded-xl flex items-center justify-center shadow-sm">
+                        <FiServer className="text-white" size={18} />
+                    </div>
+                    <div>
+                        <h2 className="text-base font-semibold text-gray-900">
+                            Deep Latency, Jitter &amp; Network Responsiveness Analysis
+                        </h2>
+                        <p className="text-xs text-gray-500">
+                            Real-time end-to-end RTT, Supabase DB latency, MikroTik Router API latency, P95 tail, and mean jitter across probes
+                        </p>
+                    </div>
+                </div>
+                <button
+                    type="button"
+                    disabled={probing}
+                    onClick={onRunBurstProbe}
+                    className="inline-flex items-center gap-1.5 px-4 py-2 bg-cyan-50 text-cyan-700 border border-cyan-200 rounded-xl text-xs font-semibold hover:bg-cyan-100 disabled:opacity-50"
+                >
+                    <FiRefreshCw size={13} className={probing ? 'animate-spin' : ''} />
+                    {probing ? 'Probing Latency (5×)...' : 'Run 5× Latency Burst Test'}
+                </button>
+            </div>
+
+            {/* 6 Latency & Jitter KPIs */}
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-3">
+                <div className="p-3.5 rounded-xl bg-emerald-50/70 border border-emerald-200">
+                    <div className="flex items-center justify-between mb-1">
+                        <span className="text-[11px] font-medium text-emerald-800">App Round-Trip</span>
+                        <span className={`px-1.5 py-0.5 rounded-full text-[10px] font-semibold border ${rttBadge.cls}`}>
+                            {rttBadge.label}
+                        </span>
+                    </div>
+                    <p className="text-xl font-bold text-gray-900">{metrics.latest?.clientRttMs ?? 0} ms</p>
+                    <p className="text-[10px] text-gray-500">Avg {metrics.avgRtt}ms · Min {metrics.minRtt}ms</p>
+                </div>
+
+                <div className="p-3.5 rounded-xl bg-blue-50/70 border border-blue-200">
+                    <span className="text-[11px] font-medium text-blue-800">Supabase DB RTT</span>
+                    <p className="text-xl font-bold text-gray-900 mt-1">{metrics.latest?.supabaseMs ?? 0} ms</p>
+                    <p className="text-[10px] text-gray-500">Avg {metrics.avgDb}ms · Max {metrics.maxDb}ms</p>
+                </div>
+
+                <div className="p-3.5 rounded-xl bg-orange-50/70 border border-orange-200">
+                    <span className="text-[11px] font-medium text-orange-800">MikroTik Router RTT</span>
+                    <p className="text-xl font-bold text-gray-900 mt-1">
+                        {metrics.latest?.mikrotikReachable ? `${metrics.latest.mikrotikMs} ms` : 'Timeout'}
+                    </p>
+                    <p className="text-[10px] text-gray-500">
+                        {metrics.avgMk > 0 ? `Avg ${metrics.avgMk}ms` : 'Router unreachable'}
+                    </p>
+                </div>
+
+                <div className="p-3.5 rounded-xl bg-violet-50/70 border border-violet-200">
+                    <span className="text-[11px] font-medium text-violet-800">Network Jitter</span>
+                    <p className="text-xl font-bold text-gray-900 mt-1">±{metrics.jitterMs} ms</p>
+                    <p className="text-[10px] text-gray-500">Mean deviation ({samples.length} pts)</p>
+                </div>
+
+                <div className="p-3.5 rounded-xl bg-cyan-50/70 border border-cyan-200">
+                    <span className="text-[11px] font-medium text-cyan-800">P95 Tail / Router SLA</span>
+                    <p className="text-xl font-bold text-gray-900 mt-1">{metrics.p95Rtt} ms</p>
+                    <p className="text-[10px] text-gray-500">Router reach: {metrics.mkReachRate}% probes</p>
+                </div>
+
+                <div className="p-3.5 rounded-xl bg-gray-50 border border-gray-200">
+                    <span className="text-[11px] font-medium text-gray-700">Client Idle Responsiveness</span>
+                    <p className="text-xl font-bold text-gray-900 mt-1">{metrics.avgIdleSec}s</p>
+                    <p className="text-[10px] text-gray-500">{onlineSessionsCount} live session{onlineSessionsCount === 1 ? '' : 's'}</p>
+                </div>
+            </div>
+
+            {/* Linear Latency SVG Chart */}
+            <div className="p-4 rounded-xl bg-gray-50/70 border border-gray-200">
+                <div className="flex items-center justify-between flex-wrap gap-2 mb-3 text-xs">
+                    <div className="flex items-center gap-4 flex-wrap">
+                        <span className="inline-flex items-center gap-1.5 font-medium text-emerald-700">
+                            <span className="w-2.5 h-2.5 rounded-full bg-emerald-500" /> Client RTT (ms)
+                        </span>
+                        <span className="inline-flex items-center gap-1.5 font-medium text-blue-700">
+                            <span className="w-2.5 h-2.5 rounded-full bg-blue-500" /> Supabase DB (ms)
+                        </span>
+                        <span className="inline-flex items-center gap-1.5 font-medium text-orange-700">
+                            <span className="w-2.5 h-2.5 rounded-full bg-orange-500" /> MikroTik Router (ms)
+                        </span>
+                    </div>
+                    {activePt && (
+                        <span className="font-mono text-gray-700">
+                            {activePt.label} · App {activePt.clientRttMs}ms · DB {activePt.supabaseMs}ms · Router {activePt.mikrotikReachable ? `${activePt.mikrotikMs}ms` : 'Timeout'}
+                        </span>
+                    )}
+                </div>
+
+                {samples.length === 0 ? (
+                    <div className="h-[180px] flex items-center justify-center text-xs text-gray-400">
+                        Click &ldquo;Run 5× Latency Burst Test&rdquo; to capture latency samples
+                    </div>
+                ) : (
+                    <svg viewBox={`0 0 ${W} ${H}`} className="w-full h-auto overflow-visible select-none">
+                        {[0, 0.25, 0.5, 0.75, 1].map((t, i) => {
+                            const y = PAD_T + plotH - t * plotH;
+                            return (
+                                <g key={i}>
+                                    <line x1={PAD_L} y1={y} x2={W - PAD_R} y2={y} stroke="#e5e7eb" strokeDasharray={t === 0 ? undefined : '4 4'} />
+                                    <text x={PAD_L - 8} y={y + 3} textAnchor="end" fontSize="10" fill="#6b7280">
+                                        {Math.round(maxMs * t)}ms
+                                    </text>
+                                </g>
+                            );
+                        })}
+
+                        {/* 100ms optimal & 300ms warning SLA lines */}
+                        {100 <= maxMs && (
+                            <line x1={PAD_L} y1={getY(100)} x2={W - PAD_R} y2={getY(100)} stroke="#10b981" strokeDasharray="3 3" strokeWidth={1} opacity={0.5} />
+                        )}
+                        {300 <= maxMs && (
+                            <line x1={PAD_L} y1={getY(300)} x2={W - PAD_R} y2={getY(300)} stroke="#f59e0b" strokeDasharray="3 3" strokeWidth={1} opacity={0.6} />
+                        )}
+
+                        {samples.length > 1 && (
+                            <>
+                                <polyline
+                                    fill="none"
+                                    stroke="#10b981"
+                                    strokeWidth="2.4"
+                                    points={samples.map((s, i) => `${getX(i).toFixed(1)},${getY(s.clientRttMs).toFixed(1)}`).join(' ')}
+                                />
+                                <polyline
+                                    fill="none"
+                                    stroke="#3b82f6"
+                                    strokeWidth="2"
+                                    points={samples.map((s, i) => `${getX(i).toFixed(1)},${getY(s.supabaseMs).toFixed(1)}`).join(' ')}
+                                />
+                                <polyline
+                                    fill="none"
+                                    stroke="#f97316"
+                                    strokeWidth="2"
+                                    strokeDasharray="4 3"
+                                    points={samples.map((s, i) => `${getX(i).toFixed(1)},${getY(s.mikrotikMs).toFixed(1)}`).join(' ')}
+                                />
+                            </>
+                        )}
+
+                        {samples.map((s, i) => {
+                            const x = getX(i);
+                            const isHover = hoverIdx === i;
+                            return (
+                                <g key={`${s.timestamp}-${i}`}>
+                                    <circle cx={x} cy={getY(s.clientRttMs)} r={isHover ? 5 : 3} fill="#10b981" stroke="#fff" strokeWidth={1.5} />
+                                    <circle cx={x} cy={getY(s.supabaseMs)} r={isHover ? 4.5 : 2.5} fill="#3b82f6" stroke="#fff" strokeWidth={1.5} />
+                                    <circle cx={x} cy={getY(s.mikrotikMs)} r={isHover ? 4.5 : 2.5} fill="#f97316" stroke="#fff" strokeWidth={1.5} />
+                                    {(i % Math.max(1, Math.ceil(samples.length / 7)) === 0 || i === samples.length - 1) && (
+                                        <text x={x} y={H - 8} textAnchor="middle" fontSize="9" fill="#6b7280">
+                                            {s.label}
+                                        </text>
+                                    )}
+                                    <rect
+                                        x={x - 16}
+                                        y={PAD_T}
+                                        width={32}
+                                        height={plotH + 10}
+                                        fill="transparent"
+                                        className="cursor-pointer"
+                                        onMouseEnter={() => setHoverIdx(i)}
+                                        onMouseLeave={() => setHoverIdx(null)}
+                                    />
+                                </g>
+                            );
+                        })}
+                    </svg>
+                )}
+            </div>
+        </div>
+    );
+}
+
 

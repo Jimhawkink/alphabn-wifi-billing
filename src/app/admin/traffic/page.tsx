@@ -16,6 +16,8 @@ import {
     HeavyUsersLeaderboard,
     HourlyPeakAnalysisPanel,
     PurchasedPackageDataGrid,
+    PaginationBar,
+    LatencyAnalysisPanel,
     formatBytes,
     TrafficPoint,
     ComparisonPoint,
@@ -24,7 +26,14 @@ import {
     HourlyHeatmapDay,
     PurchasedPackageSummaryRow,
     PurchasedPackageSessionRow,
+    LatencySample,
 } from './TrafficCharts';
+import {
+    DeepNetworkAnalysis,
+    OutageEventRow,
+    CompensationLedgerRow,
+    PaymentSummaryRow,
+} from './DeepNetworkAnalysis';
 
 interface UnifiedTrafficRecord {
     recordId: string;
@@ -81,7 +90,45 @@ interface TrafficApiResponse {
     combinedBytesOut?: number;
     records?: UnifiedTrafficRecord[];
     packages?: PackageItem[];
+    payments?: PaymentSummaryRow[];
+    outages?: OutageEventRow[];
+    compensations?: CompensationLedgerRow[];
+    outagesSchemaReady?: boolean;
+    latency?: {
+        supabaseMs: number;
+        mikrotikMs: number;
+        totalApiMs: number;
+        dbReachable?: boolean;
+        mikrotikReachable: boolean;
+        checkedAt: string;
+    };
     checkedAt: string;
+}
+
+function parseIdleSeconds(raw?: string | null): number {
+    if (!raw || raw === '-' || raw === '—') return 0;
+    const text = raw.trim().toLowerCase();
+    let total = 0;
+    let matched = false;
+    const regex = /(\d+(?:\.\d+)?)(w|d|h|ms|m|s)/g;
+    let match: RegExpExecArray | null;
+    while ((match = regex.exec(text)) !== null) {
+        matched = true;
+        const val = parseFloat(match[1]);
+        const unit = match[2];
+        if (unit === 'w') total += val * 604800;
+        else if (unit === 'd') total += val * 86400;
+        else if (unit === 'h') total += val * 3600;
+        else if (unit === 'm') total += val * 60;
+        else if (unit === 's') total += val;
+        else if (unit === 'ms') total += val / 1000;
+    }
+    if (matched) return Math.round(total);
+    const parts = text.split(':').map((p) => Number(p));
+    if (parts.length === 3 && parts.every((n) => !Number.isNaN(n))) {
+        return parts[0] * 3600 + parts[1] * 60 + parts[2];
+    }
+    return 0;
 }
 
 interface LiveTelemetryPoint {
@@ -232,19 +279,27 @@ export default function TrafficPage() {
     const [heavyOnly, setHeavyOnly] = useState(false);
     const [sortBy, setSortBy] = useState<SortOption>('total_desc');
     const [showFilters, setShowFilters] = useState(true);
+    const [ledgerPage, setLedgerPage] = useState(1);
+    const LEDGER_PAGE_SIZE = 10;
+
+    const [latencySamples, setLatencySamples] = useState<LatencySample[]>([]);
+    const [probingLatency, setProbingLatency] = useState(false);
 
     const loadTraffic = useCallback(async (isInitial = false) => {
         if (!isInitial) setRefreshing(true);
         try {
+            const reqStart = Date.now();
             const res = await fetch('/api/mikrotik/traffic', { cache: 'no-store' });
             const data: TrafficApiResponse = await res.json();
+            const clientRttMs = Math.max(1, Date.now() - reqStart);
             setApiData(data);
 
             const now = new Date();
+            const label = now.toLocaleTimeString('en-KE', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
             setLiveStream((prev) => {
                 const nextPt: LiveTelemetryPoint = {
                     timestamp: now.toISOString(),
-                    label: now.toLocaleTimeString('en-KE', { hour: '2-digit', minute: '2-digit', second: '2-digit' }),
+                    label,
                     download: data.totalBytesIn || 0,
                     upload: data.totalBytesOut || 0,
                     total: (data.totalBytesIn || 0) + (data.totalBytesOut || 0),
@@ -252,6 +307,21 @@ export default function TrafficPage() {
                 };
                 return [...prev.slice(-23), nextPt];
             });
+
+            if (data.latency) {
+                setLatencySamples((prev) => [
+                    ...prev.slice(-29),
+                    {
+                        timestamp: data.latency!.checkedAt || now.toISOString(),
+                        label,
+                        clientRttMs,
+                        supabaseMs: data.latency!.supabaseMs ?? 0,
+                        mikrotikMs: data.latency!.mikrotikMs ?? 0,
+                        totalApiMs: data.latency!.totalApiMs ?? clientRttMs,
+                        mikrotikReachable: Boolean(data.mikrotikReachable),
+                    },
+                ]);
+            }
         } catch {
             console.error('Failed to load traffic');
             toast.error('Failed to fetch traffic metrics');
@@ -260,6 +330,37 @@ export default function TrafficPage() {
             setRefreshing(false);
         }
     }, []);
+
+    const runLatencyBurstProbe = useCallback(async () => {
+        if (probingLatency) return;
+        setProbingLatency(true);
+        try {
+            const collected: LatencySample[] = [];
+            for (let i = 0; i < 5; i++) {
+                const t0 = Date.now();
+                const res = await fetch('/api/mikrotik/traffic?probe=1', { cache: 'no-store' });
+                const payload = await res.json();
+                const rtt = Math.max(1, Date.now() - t0);
+                const ts = payload?.latency?.checkedAt || new Date().toISOString();
+                const d = new Date(ts);
+                collected.push({
+                    timestamp: ts,
+                    label: `${d.toLocaleTimeString('en-KE', { hour: '2-digit', minute: '2-digit', second: '2-digit' })} (#${i + 1})`,
+                    clientRttMs: rtt,
+                    supabaseMs: payload?.latency?.supabaseMs ?? 0,
+                    mikrotikMs: payload?.latency?.mikrotikMs ?? 0,
+                    totalApiMs: payload?.latency?.totalApiMs ?? rtt,
+                    mikrotikReachable: Boolean(payload?.mikrotikReachable),
+                });
+            }
+            setLatencySamples((prev) => [...prev, ...collected].slice(-30));
+            toast.success('Completed 5x latency & jitter burst probe');
+        } catch {
+            toast.error('Latency probe failed');
+        } finally {
+            setProbingLatency(false);
+        }
+    }, [probingLatency]);
 
     useEffect(() => {
         loadTraffic(true);
@@ -329,8 +430,10 @@ export default function TrafficPage() {
         const minBytes = bwMin.trim() !== '' && !Number.isNaN(Number(bwMin)) ? Number(bwMin) * mult : null;
         const maxBytes = bwMax.trim() !== '' && !Number.isNaN(Number(bwMax)) ? Number(bwMax) * mult : null;
 
-        const fromMs = dateFrom ? new Date(`${dateFrom}T00:00:00`).getTime() : null;
-        const toMs = dateTo ? new Date(`${dateTo}T23:59:59.999`).getTime() : null;
+        const [effectiveFrom, effectiveTo] =
+            dateFrom && dateTo && dateFrom > dateTo ? [dateTo, dateFrom] : [dateFrom, dateTo];
+        const fromMs = effectiveFrom ? new Date(`${effectiveFrom}T00:00:00`).getTime() : null;
+        const toMs = effectiveTo ? new Date(`${effectiveTo}T23:59:59.999`).getTime() : null;
 
         const filtered = rawRecords.filter((r) => {
             if (uQ) {
@@ -392,6 +495,19 @@ export default function TrafficPage() {
         dateFrom, dateTo, bwMetric, bwMin, bwMax, bwUnit,
         statusFilter, packageFilter, heavyOnly, heavyThresholdBytes, sortBy,
     ]);
+
+    useEffect(() => {
+        setLedgerPage(1);
+    }, [
+        userQuery, mpesaQuery, phoneQuery,
+        dateFrom, dateTo, bwMetric, bwMin, bwMax, bwUnit,
+        statusFilter, packageFilter, heavyOnly, sortBy, samplePreview,
+    ]);
+
+    const pagedLedgerRecords = useMemo(
+        () => filteredRecords.slice((ledgerPage - 1) * LEDGER_PAGE_SIZE, ledgerPage * LEDGER_PAGE_SIZE),
+        [filteredRecords, ledgerPage]
+    );
 
     // ── Deep Metrics & Analytical Datasets ──
     const analytics = useMemo(() => {
@@ -489,7 +605,7 @@ export default function TrafficPage() {
         });
 
         // 3. Period-over-Period Comparison (Split chronological records into prior half vs current half)
-        const midTs = timestamps.length >= 2 ? (minTs + maxTs) / 2 : Date.now() - 86400000;
+        const midTs = timestamps.length >= 2 ? (minTs + maxTs) / 2 : minTs;
         const priorHalf = filteredRecords.filter((r) => new Date(r.startedAt).getTime() < midTs);
         const currentHalf = filteredRecords.filter((r) => new Date(r.startedAt).getTime() >= midTs);
         const previousTotal = priorHalf.reduce((s, r) => s + r.totalBytes, 0);
@@ -502,6 +618,8 @@ export default function TrafficPage() {
             previousTotal: 0,
             currentDown: 0,
             previousDown: 0,
+            currentSessions: 0,
+            previousSessions: 0,
         }));
         if (priorHalf.length > 0) {
             const span = Math.max(1, midTs - minTs);
@@ -509,6 +627,7 @@ export default function TrafficPage() {
                 const pos = Math.min(sliceCount - 1, Math.floor(((new Date(r.startedAt).getTime() - minTs) / span) * sliceCount));
                 compPoints[pos].previousTotal += r.totalBytes;
                 compPoints[pos].previousDown += r.bytesIn;
+                compPoints[pos].previousSessions = (compPoints[pos].previousSessions || 0) + 1;
             });
         }
         if (currentHalf.length > 0) {
@@ -517,6 +636,7 @@ export default function TrafficPage() {
                 const pos = Math.min(sliceCount - 1, Math.floor(((new Date(r.startedAt).getTime() - midTs) / span) * sliceCount));
                 compPoints[pos].currentTotal += r.totalBytes;
                 compPoints[pos].currentDown += r.bytesIn;
+                compPoints[pos].currentSessions = (compPoints[pos].currentSessions || 0) + 1;
             });
         }
 
@@ -1500,9 +1620,21 @@ export default function TrafficPage() {
                 />
                 <HeavyConcentrationChart
                     sortedTotals={analytics.sortedTotalsDesc}
+                    fallbackValues={filteredRecords.map((r) => r.amountPaid || 0)}
                     heavyThresholdBytes={heavyThresholdBytes}
                 />
             </div>
+
+            {/* ═══ DEEP NETWORK LATENCY, JITTER & CONNECTION QUALITY ANALYSIS ═══ */}
+            <LatencyAnalysisPanel
+                samples={latencySamples}
+                probing={probingLatency}
+                onRunBurstProbe={runLatencyBurstProbe}
+                activeIdleSeconds={filteredRecords
+                    .filter((r) => r.isOnline)
+                    .map((r) => parseIdleSeconds(r.idleTime))}
+                onlineSessionsCount={analytics.onlineCount}
+            />
 
             {/* ═══ PACKAGE COMPARISON + HEAVY TRAFFIC USERS LEADERBOARD ═══ */}
             <div className="grid grid-cols-1 xl:grid-cols-12 gap-6">
@@ -1591,7 +1723,7 @@ export default function TrafficPage() {
                                 </tr>
                             </thead>
                             <tbody className="divide-y divide-gray-100">
-                                {filteredRecords.map((rec) => {
+                                {pagedLedgerRecords.map((rec) => {
                                     const sharePct = Math.round((rec.totalBytes / totalShareBase) * 100);
                                     const downRatio = rec.totalBytes > 0 ? Math.round((rec.bytesIn / rec.totalBytes) * 100) : 0;
                                     const isHeavy = rec.totalBytes >= heavyThresholdBytes && rec.totalBytes > 0;
@@ -1733,9 +1865,61 @@ export default function TrafficPage() {
                                 })}
                             </tbody>
                         </table>
+                        <PaginationBar
+                            currentPage={ledgerPage}
+                            totalItems={filteredRecords.length}
+                            pageSize={LEDGER_PAGE_SIZE}
+                            onPageChange={setLedgerPage}
+                            label="transactions"
+                        />
                     </div>
                 )}
             </div>
+
+            {/* ═══ DEEP NETWORK OUTAGES, FUNNEL, PACKET BEHAVIOR & VIP ANALYSIS ═══ */}
+            <DeepNetworkAnalysis
+                records={filteredRecords}
+                payments={
+                    samplePreview
+                        ? [
+                            ...rawRecords.map((r, i) => ({
+                                id: i + 1,
+                                phone_number: r.phoneNumber,
+                                amount: r.amountPaid,
+                                package_name: r.packageName,
+                                payment_method: 'mpesa',
+                                payment_reference: r.mpesaReference,
+                                status: 'completed',
+                                created_at: r.startedAt,
+                            })),
+                            { id: 901, phone_number: '254712000111', amount: 150, package_name: '1 WEEK UNLIMITED', payment_method: 'mpesa', payment_reference: '', status: 'failed', created_at: new Date(Date.now() - 5 * 3600000).toISOString() },
+                            { id: 902, phone_number: '254723000222', amount: 30, package_name: '24 HOURS UNLIMITED', payment_method: 'mpesa', payment_reference: '', status: 'pending', created_at: new Date(Date.now() - 2 * 3600000).toISOString() },
+                        ]
+                        : (apiData?.payments || [])
+                }
+                outages={
+                    samplePreview
+                        ? [
+                            { id: 1, title: 'Safaricom Fiber Cut (Area Maintenance)', reason: 'Upstream ISP outage', area_scope: 'global', starts_at: new Date(Date.now() - 46 * 3600000).toISOString(), ends_at: new Date(Date.now() - 43.5 * 3600000).toISOString(), status: 'resolved' },
+                            { id: 2, title: 'Power Backup Switchover', reason: 'Mains interruption', area_scope: 'global', starts_at: new Date(Date.now() - 18 * 3600000).toISOString(), ends_at: new Date(Date.now() - 17.2 * 3600000).toISOString(), status: 'resolved' },
+                        ]
+                        : (apiData?.outages || [])
+                }
+                compensations={
+                    samplePreview
+                        ? [
+                            { id: 1, outage_id: 1, phone_number: '254720316175', compensation_type: 'extend', requested_hours: 3, granted_hours: 2.5, reason: 'Outage compensation', created_at: new Date(Date.now() - 42 * 3600000).toISOString() },
+                            { id: 2, outage_id: 1, phone_number: '254712849302', compensation_type: 'extend', requested_hours: 2, granted_hours: 2, reason: 'Outage compensation', created_at: new Date(Date.now() - 41 * 3600000).toISOString() },
+                        ]
+                        : (apiData?.compensations || [])
+                }
+                outagesSchemaReady={samplePreview ? true : (apiData?.outagesSchemaReady ?? true)}
+                mikrotikReachable={samplePreview ? true : Boolean(apiData?.mikrotikReachable)}
+                dateFrom={dateFrom}
+                dateTo={dateTo}
+                phoneQuery={phoneQuery}
+                mpesaQuery={mpesaQuery}
+            />
 
             {/* ═══ DEEP USER CONSUMPTION INSPECTOR MODAL ═══ */}
             {inspectedRecord && (
